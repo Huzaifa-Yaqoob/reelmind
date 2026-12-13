@@ -6,6 +6,7 @@ await build({
   outfile: "dist/index.js",
   bundle: true,
   platform: "node",
+  mainFields: ["module", "main"],
   format: "esm",
   target: "node22",
   sourcemap: true,

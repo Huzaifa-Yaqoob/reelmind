@@ -937,6 +937,32 @@ code {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+.command-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.command-row code {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+.command-row .button {
+  flex-shrink: 0;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

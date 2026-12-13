@@ -15,9 +15,16 @@ use std::time::Duration;
 use tauri::{Emitter, Manager};
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(not(target_os = "android"))]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init());
+
+    builder
         .setup(|app| {
             let directory = app.path().app_data_dir()?;
+            db::migrate_legacy_database(&directory)?;
             let database = db::Db::new(directory.join("reelmind.db"));
 
             database.initialize()?;

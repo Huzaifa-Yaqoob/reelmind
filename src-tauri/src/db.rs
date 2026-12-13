@@ -116,6 +116,35 @@ impl Db {
     }
 }
 
+/// The pre-1.0 identifier ended in `.app`, which macOS discourages. Preserve the
+/// existing library by copying it once into the new app-data directory.
+pub fn migrate_legacy_database(new_dir: &Path) -> Result<(), AppError> {
+    let new_db = new_dir.join("reelmind.db");
+    if new_db.exists() {
+        return Ok(());
+    }
+
+    let Some(parent) = new_dir.parent() else {
+        return Ok(());
+    };
+    let legacy_dir = parent.join("com.reelmind.app");
+    let legacy_db = legacy_dir.join("reelmind.db");
+    if !legacy_db.exists() {
+        return Ok(());
+    }
+
+    fs::create_dir_all(new_dir)?;
+    for suffix in ["", "-wal", "-shm"] {
+        let from = legacy_dir.join(format!("reelmind.db{suffix}"));
+        let to = new_dir.join(format!("reelmind.db{suffix}"));
+        if from.exists() {
+            fs::copy(&from, &to)?;
+        }
+    }
+
+    Ok(())
+}
+
 pub fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }
@@ -123,6 +152,33 @@ pub fn now() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copies_the_legacy_database_once() {
+        let root =
+            std::env::temp_dir().join(format!("reelmind-legacy-test-{}", std::process::id()));
+        let legacy = root.join("com.reelmind.app");
+        let current = root.join("com.reelmind.client");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&legacy).expect("legacy dir");
+        fs::write(legacy.join("reelmind.db"), b"old library").expect("legacy db");
+
+        migrate_legacy_database(&current).expect("migrate");
+        assert_eq!(
+            fs::read(current.join("reelmind.db")).expect("new db"),
+            b"old library"
+        );
+
+        fs::write(legacy.join("reelmind.db"), b"changed").expect("change legacy");
+        migrate_legacy_database(&current).expect("second migrate");
+        assert_eq!(
+            fs::read(current.join("reelmind.db")).expect("new db"),
+            b"old library",
+            "an existing new database must never be overwritten"
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn creates_schema_once_and_is_idempotent() {

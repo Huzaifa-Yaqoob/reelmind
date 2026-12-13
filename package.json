@@ -14,11 +14,15 @@
     "mcp:test": "pnpm --filter @reelmind/mcp-server test",
     "skill:check": "node skills/reelmind/scripts/protocol-check.mjs",
     "skill:simulate": "node packages/mcp-server/scripts/skill-simulation.mjs",
-    "skill:install": "node skills/reelmind/scripts/install.mjs"
+    "skill:install": "node skills/reelmind/scripts/install.mjs",
+    "sidecar:build": "node packages/mcp-server/scripts/build-sidecar.mjs",
+    "sidecar:ensure": "node packages/mcp-server/scripts/ensure-sidecar.mjs"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.34",
     "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7"

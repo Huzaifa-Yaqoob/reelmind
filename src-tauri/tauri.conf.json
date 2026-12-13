@@ -2,12 +2,13 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ReelMind",
   "version": "0.1.0",
-  "identifier": "com.reelmind.app",
+  "identifier": "com.reelmind.client",
   "build": {
-    "beforeDevCommand": "pnpm vite",
+    "beforeDevCommand": "node packages/mcp-server/scripts/ensure-sidecar.mjs && pnpm vite",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build",
-    "frontendDist": "../dist"
+    "beforeBuildCommand": "node packages/mcp-server/scripts/ensure-sidecar.mjs && pnpm build",
+    "frontendDist": "../dist",
+    "beforeBundleCommand": "node packages/mcp-server/scripts/ensure-sidecar.mjs"
   },
   "app": {
     "windows": [
@@ -34,6 +35,29 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "externalBin": [
+      "binaries/reelmind-mcp"
+    ],
+    "createUpdaterArtifacts": true,
+    "category": "Entertainment",
+    "shortDescription": "A local-first film, series and anime library.",
+    "longDescription": "ReelMind is a local-first film, series and anime library with one normalized metadata model, a personal shelf, structured taste capture, and a local MCP server for agent recommendations.",
+    "macOS": {
+      "minimumSystemVersion": "10.15"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/Huzaifa-Yaqoob/reelmind/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVGNDg5MzEyQ0M1Mzg1MjIKUldRaWhWUE1FcE5JNy92eDFvejhVTWIwUTlQcEZnY0Z1YzJyVlpOMmI2UEZoNXpRSWVLT2t0L0cK"
+    }
   }
 }

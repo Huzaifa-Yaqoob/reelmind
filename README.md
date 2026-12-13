@@ -11,6 +11,7 @@ reasons, taste tags, notes, and a reviewable bulk import for past history.
 
 - Node 20+ and pnpm
 - Rust 1.77+ (stable) with `cargo`
+- Bun (builds the single-file MCP sidecar; the first `pnpm dev` and packaging need it)
 - Linux only: `webkit2gtk-4.1`, `libsoup-3.0`, `gtk+-3.0`, `librsvg2`
 - A free TMDB API key (v3 key or v4 read token) for films and series. AniList needs no key.
 
@@ -70,11 +71,11 @@ CSV headers are forgiving. Recognised names include `title`/`name`, `year`, `kin
 
 The database is created on first run at the OS app-data directory:
 
-- Linux: `~/.local/share/com.reelmind.app/reelmind.db`
-- macOS: `~/Library/Application Support/com.reelmind.app/reelmind.db`
-- Windows: `%APPDATA%\com.reelmind.app\reelmind.db`
+- Linux: `~/.local/share/com.reelmind.client/reelmind.db`
+- macOS: `~/Library/Application Support/com.reelmind.client/reelmind.db`
+- Windows: `%APPDATA%\com.reelmind.client\reelmind.db`
 
-The exact path is shown in Settings. WAL mode and a busy timeout mean the future MCP server can open
+An existing library from the pre-1.0 `com.reelmind.app` folder is copied once into the new `com.reelmind.client` folder. The exact path is shown in Settings. WAL mode and a busy timeout mean the future MCP server can open
 the same file while the app is running.
 
 ## Local MCP server
@@ -86,7 +87,7 @@ binary.
 
 ```bash
 pnpm mcp:build                                  # dist/index.js
-pnpm mcp:test                                   # 38 tests against the app's migrations
+pnpm mcp:test                                   # 47 tests against the app's migrations
 pnpm --filter @reelmind/mcp-server build:binary # dist/reelmind-mcp
 node packages/mcp-server/dist/index.js --print-config
 ```
@@ -127,6 +128,23 @@ pnpm skill:install --project     # project-local copies instead
 
 The installer supports `--copy`, `--force` (backs up an existing install, never deletes it), and
 `--target claude,opencode,gemini`. The skill assumes the MCP server above is configured.
+
+## Packaging and agent setup
+
+The MCP server ships as a Tauri sidecar and the npm bundle. One command connects the installed
+agents:
+
+```bash
+reelmind-mcp --install-agents          # detect Claude Code, OpenCode and Gemini CLI
+reelmind-mcp --install-agents --dry-run
+reelmind-mcp --print-config            # manual JSON instead
+```
+
+The installer backs up each config before merging. Desktop bundles (deb/AppImage, NSIS/MSI,
+universal dmg) and Android APK/AAB are configured in `src-tauri/tauri.conf.json` and built by the
+release matrix in `.github/workflows/release.yml`, with signed updater artifacts. The full
+prerequisites, signing, notarization and Android notes are in
+[`docs/PACKAGING.md`](docs/PACKAGING.md).
 
 ## Checks
 

@@ -13,9 +13,11 @@ The database path is the app's app-data directory:
 
 | OS | Path |
 | --- | --- |
-| Linux | `~/.local/share/com.reelmind.app/reelmind.db` |
-| macOS | `~/Library/Application Support/com.reelmind.app/reelmind.db` |
-| Windows | `%APPDATA%\com.reelmind.app\reelmind.db` |
+| Linux | `~/.local/share/com.reelmind.client/reelmind.db` |
+| macOS | `~/Library/Application Support/com.reelmind.client/reelmind.db` |
+| Windows | `%APPDATA%\com.reelmind.client\reelmind.db` |
+
+If the pre-1.0 `com.reelmind.app` database still exists and the new one does not, the server reads the old file until ReelMind opens once and copies it.
 
 Override it with `--db <path>` or `REELMIND_DB_PATH`. The app's Settings screen shows the exact path.
 
@@ -24,7 +26,7 @@ Override it with `--db <path>` or `REELMIND_DB_PATH`. The app's Settings screen 
 ```bash
 pnpm install
 pnpm mcp:build          # tsc + one bundled dist/index.js
-pnpm mcp:test           # 38 unit tests against the real migration files
+pnpm mcp:test           # 47 unit tests against the real migration files
 ```
 
 Two distributables come out of the package:
@@ -202,6 +204,8 @@ Codes: `VALIDATION`, `NOT_FOUND`, `CONFLICT`, `DB_BUSY`, `DB_SCHEMA`, `PROVIDER`
 reelmind-mcp                          # start the stdio server
 reelmind-mcp --print-config           # pasteable config for the three clients
 reelmind-mcp --db /path/to/copy.db    # use another database copy
+reelmind-mcp --install-agents         # register with Claude Code, OpenCode and Gemini CLI
+reelmind-mcp --install-agents --dry-run
 reelmind-mcp --help
 reelmind-mcp --version
 ```

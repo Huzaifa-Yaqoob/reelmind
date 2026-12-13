@@ -4,6 +4,13 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { printConfig } from "./config.js";
 import { closeDb, openDb, type Db } from "./db.js";
 import { ToolError } from "./errors.js";
+import {
+  AGENT_CLIENTS,
+  applyAgentInstalls,
+  formatInstallReport,
+  planAgentInstalls,
+  type AgentClient,
+} from "./install-agents.js";
 import { defaultDbPath } from "./paths.js";
 import { registerTools } from "./tools.js";
 
@@ -16,6 +23,8 @@ A local MCP server over the same SQLite database ReelMind uses.
 Usage:
   reelmind-mcp [--db <path>]              start the stdio server
   reelmind-mcp --print-config [--db <p>]  print pasteable config for Claude Code, OpenCode and Gemini CLI
+  reelmind-mcp --install-agents           detect installed agents and register the server
+  reelmind-mcp --install-agents --dry-run show the plan without writing
   reelmind-mcp --help                     show this help
   reelmind-mcp --version                  print the version
 
@@ -27,19 +36,48 @@ Set REELMIND_DB_PATH or pass --db to use another copy.
 
 interface Args {
   printConfig: boolean;
+  installAgents: boolean;
+  dryRun: boolean;
+  all: boolean;
+  targets?: AgentClient[];
   dbPath?: string;
   help: boolean;
   version: boolean;
 }
 
 function parseArgs(argv: string[]): Args {
-  const args: Args = { printConfig: false, help: false, version: false };
+  const args: Args = {
+    printConfig: false,
+    installAgents: false,
+    dryRun: false,
+    all: false,
+    help: false,
+    version: false,
+  };
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]!;
 
     if (arg === "--print-config") {
       args.printConfig = true;
+    } else if (arg === "--install-agents") {
+      args.installAgents = true;
+    } else if (arg === "--dry-run") {
+      args.dryRun = true;
+    } else if (arg === "--all") {
+      args.all = true;
+    } else if (arg === "--target") {
+      const value = argv[index + 1];
+      if (!value) throw new Error("--target needs claude, opencode, gemini or all.");
+      const requested = value.split(",").map((item) => item.trim()).filter(Boolean);
+      if (requested.includes("all")) {
+        args.targets = [...AGENT_CLIENTS];
+      } else {
+        const invalid = requested.filter((item) => !AGENT_CLIENTS.includes(item as AgentClient));
+        if (invalid.length) throw new Error(`Unknown target '${invalid[0]}'.`);
+        args.targets = requested as AgentClient[];
+      }
+      index += 1;
     } else if (arg === "--help" || arg === "-h") {
       args.help = true;
     } else if (arg === "--version" || arg === "-v") {
@@ -88,8 +126,28 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (args.printConfig && args.installAgents) {
+    process.stderr.write("reelmind-mcp: choose --print-config or --install-agents, not both.\n");
+    process.exit(2);
+  }
+
   if (args.printConfig) {
     process.stdout.write(`${JSON.stringify(printConfig(args.dbPath ?? defaultDbPath()), null, 2)}\n`);
+    return;
+  }
+
+  if (args.installAgents) {
+    try {
+      const plan = planAgentInstalls({
+        clients: args.targets,
+        dryRun: args.dryRun,
+        all: args.all,
+      });
+      const results = applyAgentInstalls(plan, { dryRun: args.dryRun });
+      process.stdout.write(`${formatInstallReport(results, args.dryRun)}\n`);
+    } catch (error) {
+      fatal(error);
+    }
     return;
   }
 

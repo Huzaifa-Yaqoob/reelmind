@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { check, type Update } from "@tauri-apps/plugin-updater";
 
 import {
   clearTmdbKey,
@@ -28,6 +31,12 @@ export function SettingsScreen() {
   const [busy, setBusy] = useState<"save" | "test" | "clear" | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [version, setVersion] = useState<string | null>(null);
+  const [update, setUpdate] = useState<Update | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const isPackaged = !import.meta.env.DEV;
+  const isAndroid = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 
   const refresh = useCallback(async () => {
     const [settingsView, dbInfo] = await Promise.all([getSettings(), getDbInfo()]);
@@ -37,7 +46,59 @@ export function SettingsScreen() {
 
   useEffect(() => {
     refresh().catch((reason: unknown) => setLoadError(String(reason)));
+    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+      getVersion().then(setVersion).catch(() => setVersion(null));
+    }
   }, [refresh]);
+
+  async function copySetupCommand() {
+    const command = isPackaged
+      ? "reelmind-mcp --install-agents"
+      : "node packages/mcp-server/dist/index.js --install-agents";
+    try {
+      await navigator.clipboard.writeText(command);
+      setNotice({ tone: "ok", message: "Setup command copied." });
+    } catch {
+      setNotice({
+        tone: "warn",
+        message: `Copy failed. Run this yourself: ${command}`,
+      });
+    }
+  }
+
+  async function checkForUpdates() {
+    setChecking(true);
+    setNotice(null);
+    try {
+      const found = await check();
+      setUpdate(found);
+      setNotice(
+        found
+          ? { tone: "ok", message: `ReelMind ${found.version} is available.` }
+          : { tone: "ok", message: "You are running the latest release." },
+      );
+    } catch (reason) {
+      setNotice({
+        tone: "warn",
+        message: `Update check did not finish: ${String(reason)}`,
+      });
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function installUpdate() {
+    if (!update) return;
+    setInstalling(true);
+    setNotice(null);
+    try {
+      await update.downloadAndInstall();
+      await relaunch();
+    } catch (reason) {
+      setNotice({ tone: "error", message: `Install failed: ${String(reason)}` });
+      setInstalling(false);
+    }
+  }
 
   async function save() {
     const trimmed = keyInput.trim();
@@ -204,8 +265,91 @@ export function SettingsScreen() {
       <section className="panel">
         <div className="panel-head">
           <div>
+            <h2>Agent connection</h2>
+            <p className="muted">
+              Connect Claude Code, OpenCode or Gemini CLI to this library over stdio.
+            </p>
+          </div>
+          <span className="status status-neutral">MCP</span>
+        </div>
+
+        <p className="panel-line">
+          Run this once on this machine. It detects installed agents, backs up their config, then
+          adds the ReelMind server. The agent reads and writes the same database as this window.
+        </p>
+
+        <div className="command-row">
+          <code>
+            {isPackaged
+              ? "reelmind-mcp --install-agents"
+              : "node packages/mcp-server/dist/index.js --install-agents"}
+          </code>
+          <button type="button" className="button button-tiny" onClick={() => void copySetupCommand()}>
+            Copy
+          </button>
+        </div>
+
+        <p className="hint">
+          Add <code>--dry-run</code> to see the plan first. Add <code>--all</code> to register even
+          when an agent is not installed. The server is also available with{" "}
+          <code>--print-config</code> if you prefer to paste the JSON yourself.
+        </p>
+
+        {isAndroid ? (
+          <div className="banner banner-warn" role="note">
+            <strong>Agents run on your computer, not on Android.</strong>
+            <p>
+              This Android build can browse, rate and keep the library. The local MCP server needs a
+              desktop install because agents run in a terminal on the same machine.
+            </p>
+          </div>
+        ) : null}
+      </section>
+
+      {!isAndroid ? (
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>Updates</h2>
+            <p className="muted">Signed releases from the GitHub release feed.</p>
+          </div>
+          <span className="status status-neutral">{version ? `v${version}` : "Local build"}</span>
+        </div>
+        <p className="panel-line">
+          Updates are signed and verified before they install. A packaged build checks the latest
+          GitHub release; a development build does not.
+        </p>
+        <div className="actions">
+          <button
+            type="button"
+            className="button"
+            onClick={() => void checkForUpdates()}
+            disabled={checking || !isPackaged}
+          >
+            {checking ? "Checking…" : "Check for updates"}
+          </button>
+          {update ? (
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => void installUpdate()}
+              disabled={installing}
+            >
+              {installing ? "Installing…" : `Install ${update.version}`}
+            </button>
+          ) : null}
+          {!isPackaged ? (
+            <span className="muted">Update checks are disabled in development.</span>
+          ) : null}
+        </div>
+      </section>
+      ) : null}
+
+      <section className="panel">
+        <div className="panel-head">
+          <div>
             <h2>Local store</h2>
-            <p className="muted">One SQLite file. The agent bridge in a later milestone reads the same database.</p>
+            <p className="muted">One SQLite file shared by the app and the MCP server.</p>
           </div>
           <span className="status status-neutral">SQLite</span>
         </div>
