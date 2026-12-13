@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { now } from "./db.js";
+import { createTempDb, removeTempDb, seedTitle } from "./test-helpers.js";
 import { printConfig, serverCommand } from "./config.js";
-import { normalize } from "./providers.js";
+import { normalize, searchMetadata, tmdbKey } from "./providers.js";
 
 describe("print-config", () => {
   it("emits a config for all three clients and carries the database path", () => {
@@ -102,5 +104,67 @@ describe("AniList descriptions", () => {
       "A quiet story.<br>~!A spoiler!~ &amp; a second line&hellip;",
     );
     expect(cleaned).toBe("A quiet story. A spoiler & a second line…");
+  });
+});
+
+describe("TMDB key and offline cache", () => {
+  it("prefers the keychain, then the settings table", () => {
+    const db = createTempDb();
+    try {
+      db.raw
+        .prepare("INSERT INTO settings (key, value, updated_at) VALUES ('tmdb_api_key', 'db-key', 1)")
+        .run();
+      expect(tmdbKey(db, () => "chain-key")).toBe("chain-key");
+      expect(tmdbKey(db, () => null)).toBe("db-key");
+    } finally {
+      removeTempDb(db);
+    }
+  });
+
+  it("serves a merged search from the cache without touching the network", async () => {
+    const db = createTempDb();
+    const originalFetch = globalThis.fetch;
+    try {
+      db.raw
+        .prepare("INSERT INTO settings (key, value, updated_at) VALUES ('tmdb_api_key', 'test', 1)")
+        .run();
+      seedTitle(db, {
+        id: "tmdb:movie:438631",
+        title: "Dune",
+        kind: "movie",
+        year: 2021,
+        genres: ["Science Fiction"],
+        tmdb: "438631",
+      });
+
+      const cachedTitle = {
+        id: "tmdb:movie:438631",
+        kind: "movie",
+        title: "Dune",
+        year: 2021,
+        genres: ["Science Fiction"],
+        popularity: 100,
+        source: "tmdb",
+        externalIds: { tmdb: "438631" },
+      };
+      db.raw
+        .prepare(
+          `INSERT INTO provider_cache (provider, cache_key, body, fetched_at, expires_at)
+           VALUES ('merged', 'v2|dune|movie|full', ?, ?, ?)`,
+        )
+        .run(JSON.stringify([cachedTitle]), now(), now() + 3600);
+
+      globalThis.fetch = (() => {
+        throw new Error("network should not be used for a cache hit");
+      }) as typeof fetch;
+
+      const result = await searchMetadata(db, "Dune", "movie", 5);
+      expect(result.cached).toBe(true);
+      expect(result.hits[0]?.title).toBe("Dune");
+      expect(result.hits[0]?.kind).toBe("movie");
+    } finally {
+      globalThis.fetch = originalFetch;
+      removeTempDb(db);
+    }
   });
 });

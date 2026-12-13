@@ -3,12 +3,14 @@ pub mod commands;
 pub mod db;
 pub mod error;
 pub mod import;
+pub mod keychain;
 pub mod library;
 pub mod model;
 pub mod providers;
 pub mod recommendations;
 pub mod settings;
 pub mod store;
+pub mod transfer;
 
 use std::time::Duration;
 
@@ -26,6 +28,7 @@ pub fn run() {
             let directory = app.path().app_data_dir()?;
             db::migrate_legacy_database(&directory)?;
             let database = db::Db::new(directory.join("reelmind.db"));
+            settings::migrate_to_keychain(&database);
 
             database.initialize()?;
 
@@ -99,6 +102,8 @@ pub fn run() {
             commands::act_on_recommendation,
             commands::get_queue,
             commands::get_related_titles,
+            commands::export_data,
+            commands::import_data,
         ])
         .run(tauri::generate_context!())
         .expect("ReelMind failed to start");

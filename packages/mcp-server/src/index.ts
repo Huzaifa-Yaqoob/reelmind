@@ -14,7 +14,7 @@ import {
 import { defaultDbPath } from "./paths.js";
 import { registerTools } from "./tools.js";
 
-const VERSION = "0.1.0";
+const VERSION = "1.0.0";
 
 const HELP = `reelmind-mcp ${VERSION}
 

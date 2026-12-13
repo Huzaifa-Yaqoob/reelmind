@@ -22,6 +22,7 @@ import type {
   SettingsView,
   TasteSnapshot,
   Title,
+  TransferSummary,
 } from "./types";
 
 /**
@@ -159,4 +160,12 @@ export function getQueue(limit = 30): Promise<Queue> {
 
 export function getRelatedTitles(titleId: string, limit = 6): Promise<Title[]> {
   return call<Title[]>("get_related_titles", { titleId, limit });
+}
+
+export function exportData(): Promise<string> {
+  return call<string>("export_data");
+}
+
+export function importData(data: string): Promise<TransferSummary> {
+  return call<TransferSummary>("import_data", { data });
 }

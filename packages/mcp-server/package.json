@@ -1,6 +1,6 @@
 {
   "name": "@reelmind/mcp-server",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": false,
   "description": "ReelMind's local MCP server: read and write the same SQLite library the app uses.",
   "type": "module",

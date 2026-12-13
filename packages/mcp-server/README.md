@@ -26,7 +26,7 @@ Override it with `--db <path>` or `REELMIND_DB_PATH`. The app's Settings screen 
 ```bash
 pnpm install
 pnpm mcp:build          # tsc + one bundled dist/index.js
-pnpm mcp:test           # 47 unit tests against the real migration files
+pnpm mcp:test           # 54 unit tests against the real migration files
 ```
 
 Two distributables come out of the package:

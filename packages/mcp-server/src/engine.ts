@@ -4,7 +4,7 @@ import type { Db } from "./db.js";
 import { now, withWrite } from "./db.js";
 import { ToolError } from "./errors.js";
 import { listLibrary, readEntry } from "./library.js";
-import { loadTitle, type LibraryStatus, type Title, type TitleKind } from "./model.js";
+import { loadTitlesBulk, type LibraryStatus, type Title, type TitleKind } from "./model.js";
 import { getPreferences, type PreferenceKey, type PreferenceValue } from "./preferences.js";
 import { recommendationsFor } from "./providers.js";
 import type { Confidence, Signal } from "./recommendations.js";
@@ -155,10 +155,11 @@ function residual(entry: Example["entry"]): number {
 
 function examples(db: Db): Example[] {
   const page = listLibrary(db, { limit: 5000 });
+  const titles = loadTitlesBulk(db, page.rows.map((row) => row.titleId));
   const out: Example[] = [];
 
   for (const row of page.rows) {
-    const title = loadTitle(db, row.titleId);
+    const title = titles.get(row.titleId);
     if (!title) continue;
     const entry = {
       status: row.status,
@@ -720,9 +721,13 @@ export async function generateRecommendations(db: Db, options: GenerateOptions =
     )
     .all() as Array<Record<string, unknown>>;
 
+  const localTitles = loadTitlesBulk(
+    db,
+    localRows.map((row) => String(row.id)),
+  );
   for (const row of localRows) {
     const id = String(row.id);
-    const title = loadTitle(db, id);
+    const title = localTitles.get(id);
     if (title && !owned.has(id)) candidates.set(id, { title, source: "affinity" });
   }
 

@@ -143,6 +143,58 @@ export function rowToTitle(row: Record<string, unknown>, externalIds: ExternalId
   return title;
 }
 
+function chunks<T>(values: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let index = 0; index < values.length; index += size) {
+    out.push(values.slice(index, index + size));
+  }
+  return out;
+}
+
+/** Bulk loader for the engine: two queries per 500 ids instead of two per title. */
+export function loadTitlesBulk(db: Db, titleIds: string[]): Map<string, Title> {
+  const out = new Map<string, Title>();
+  if (titleIds.length === 0) return out;
+
+  for (const group of chunks(titleIds, 500)) {
+    const placeholders = group.map(() => "?").join(", ");
+
+    const rows = db.raw
+      .prepare(
+        `SELECT id, kind, title, original_title, year, synopsis, genres, studios, keywords, people,
+                runtime_minutes, episode_count, season_count, poster_url, backdrop_url, popularity, source
+         FROM titles WHERE id IN (${placeholders})`,
+      )
+      .all(...group) as Array<Record<string, unknown>>;
+
+    const idsByTitle = new Map<string, ExternalIds>();
+    const idRows = db.raw
+      .prepare(
+        `SELECT title_id, provider, external_id FROM title_ids WHERE title_id IN (${placeholders})`,
+      )
+      .all(...group) as Array<Record<string, unknown>>;
+
+    for (const idRow of idRows) {
+      const titleId = String(idRow.title_id);
+      const ids = idsByTitle.get(titleId) ?? {};
+      const provider = String(idRow.provider);
+      const value = String(idRow.external_id);
+      if (provider === "tmdb") ids.tmdb = value;
+      if (provider === "imdb") ids.imdb = value;
+      if (provider === "anilist") ids.anilist = value;
+      if (provider === "mal") ids.mal = value;
+      idsByTitle.set(titleId, ids);
+    }
+
+    for (const row of rows) {
+      const titleId = String(row.id);
+      out.set(titleId, rowToTitle(row, idsByTitle.get(titleId) ?? {}));
+    }
+  }
+
+  return out;
+}
+
 export function loadTitle(db: Db, titleId: string): Title | null {
   const row = db.raw
     .prepare(

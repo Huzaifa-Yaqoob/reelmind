@@ -55,6 +55,8 @@ impl Db {
             fs::create_dir_all(parent)?;
         }
 
+        self.quarantine_if_corrupt()?;
+
         let mut conn = self.connect()?;
 
         conn.execute_batch(
@@ -63,6 +65,13 @@ impl Db {
                  applied_at INTEGER NOT NULL
              );",
         )?;
+
+        let applied: i64 =
+            conn.query_row("SELECT COUNT(*) FROM schema_version", [], |row| row.get(0))?;
+
+        if applied > 0 && applied < MIGRATIONS.len() as i64 {
+            self.backup_before_migration(&conn)?;
+        }
 
         for (version, sql) in MIGRATIONS {
             let applied: bool = conn.query_row(
@@ -86,8 +95,108 @@ impl Db {
         let version_count: i64 =
             conn.query_row("SELECT COUNT(*) FROM schema_version", [], |row| row.get(0))?;
         conn.pragma_update(None, "user_version", version_count)?;
+        drop(conn);
+        self.restrict_permissions();
 
         Ok(())
+    }
+
+    /// A corrupt file must not stop the app from starting. Move it aside, keep it
+    /// for recovery, and let initialize create a fresh database.
+    fn quarantine_if_corrupt(&self) -> Result<(), AppError> {
+        if !self.path.exists() {
+            return Ok(());
+        }
+
+        let healthy = match self.connect() {
+            Ok(conn) => conn
+                .query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))
+                .map(|result| result == "ok")
+                .unwrap_or(false),
+            Err(_) => false,
+        };
+
+        if healthy {
+            return Ok(());
+        }
+
+        let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S");
+        for suffix in ["", "-wal", "-shm"] {
+            let source = PathBuf::from(format!("{}{suffix}", self.path.display()));
+            if source.exists() {
+                let target =
+                    PathBuf::from(format!("{}.corrupt-{stamp}{suffix}", self.path.display()));
+                fs::rename(&source, &target)?;
+            }
+        }
+
+        eprintln!(
+            "reelmind: the database failed its integrity check and was moved to {}.corrupt-{stamp}",
+            self.path.display()
+        );
+        Ok(())
+    }
+
+    /// VACUUM INTO gives a consistent copy even with WAL. If SQLite cannot copy it,
+    /// fall back to a file copy so a broken schema still has a backup.
+    fn backup_before_migration(&self, conn: &Connection) -> Result<(), AppError> {
+        let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S");
+        let backup = PathBuf::from(format!("{}.backup-{stamp}", self.path.display()));
+        let sql = format!(
+            "VACUUM INTO '{}'",
+            backup.to_string_lossy().replace('\'', "''")
+        );
+
+        if conn.execute_batch(&sql).is_err() {
+            fs::copy(&self.path, &backup)?;
+        }
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&backup, fs::Permissions::from_mode(0o600));
+        }
+
+        eprintln!("reelmind: migrating, backup at {}", backup.display());
+        Ok(())
+    }
+
+    /// A consistent on-demand backup (used before a data import).
+    pub fn backup_now(&self, label: &str) -> Result<PathBuf, AppError> {
+        let conn = self.connect()?;
+        let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S");
+        let mut backup = PathBuf::from(format!("{}.{label}-{stamp}", self.path.display()));
+        let mut counter = 1;
+        while backup.exists() {
+            backup = PathBuf::from(format!("{}.{label}-{stamp}-{counter}", self.path.display()));
+            counter += 1;
+        }
+        let sql = format!(
+            "VACUUM INTO '{}'",
+            backup.to_string_lossy().replace('\'', "''")
+        );
+        conn.execute_batch(&sql)?;
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&backup, fs::Permissions::from_mode(0o600));
+        }
+
+        Ok(backup)
+    }
+
+    fn restrict_permissions(&self) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for suffix in ["", "-wal", "-shm"] {
+                let file = PathBuf::from(format!("{}{suffix}", self.path.display()));
+                if file.exists() {
+                    let _ = fs::set_permissions(&file, fs::Permissions::from_mode(0o600));
+                }
+            }
+        }
     }
 
     /// A short-lived connection. WAL plus a busy timeout makes this safe while the
@@ -152,6 +261,75 @@ pub fn now() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backs_up_before_applying_a_new_migration() {
+        let dir = std::env::temp_dir().join(format!("reelmind-backup-test-{}", std::process::id()));
+        let path = dir.join("reelmind.db");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("dir");
+
+        let db = Db::new(path.clone());
+        {
+            let conn = db.connect().expect("connect");
+            conn.execute_batch(
+                "CREATE TABLE schema_version (
+                     version TEXT PRIMARY KEY,
+                     applied_at INTEGER NOT NULL
+                 );",
+            )
+            .expect("schema table");
+            conn.execute_batch(MIGRATIONS[0].1)
+                .expect("first migration");
+            conn.execute(
+                "INSERT INTO schema_version (version, applied_at) VALUES ('0001_init', ?1)",
+                [now()],
+            )
+            .expect("record");
+        }
+
+        db.initialize().expect("migrate");
+        assert_eq!(db.schema_version().expect("version"), 6);
+
+        let backups = fs::read_dir(&dir)
+            .expect("read dir")
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().contains(".backup-"))
+            .count();
+        assert_eq!(backups, 1, "one pre-migration backup should exist");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn quarantines_a_corrupt_database_and_starts_fresh() {
+        let dir =
+            std::env::temp_dir().join(format!("reelmind-corrupt-test-{}", std::process::id()));
+        let path = dir.join("reelmind.db");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("dir");
+        fs::write(&path, b"this is not a sqlite database").expect("corrupt file");
+
+        let db = Db::new(path.clone());
+        db.initialize().expect("recover");
+        assert_eq!(db.schema_version().expect("version"), 6);
+
+        let corrupt = fs::read_dir(&dir)
+            .expect("read dir")
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().contains(".corrupt-"))
+            .count();
+        assert_eq!(corrupt, 1, "the corrupt file should be kept, not deleted");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).expect("metadata").permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "the database should be owner-only");
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn copies_the_legacy_database_once() {

@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 
 import {
   clearTmdbKey,
+  exportData,
   getDbInfo,
   getSettings,
+  importData,
   setTmdbKey,
   testTmdb,
 } from "../api";
-import type { DbInfo, SettingsView } from "../types";
+import type { DbInfo, SettingsView, TransferSummary } from "../types";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -35,6 +37,9 @@ export function SettingsScreen() {
   const [update, setUpdate] = useState<Update | null>(null);
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
+  const [transfer, setTransfer] = useState<TransferSummary | null>(null);
+  const [transferBusy, setTransferBusy] = useState(false);
+  const importInput = useRef<HTMLInputElement>(null);
   const isPackaged = !import.meta.env.DEV;
   const isAndroid = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 
@@ -63,6 +68,53 @@ export function SettingsScreen() {
         tone: "warn",
         message: `Copy failed. Run this yourself: ${command}`,
       });
+    }
+  }
+
+  async function exportAll() {
+    setTransferBusy(true);
+    setNotice(null);
+    try {
+      const json = await exportData();
+      const blob = new Blob([json], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `reelmind-export-${new Date().toISOString().slice(0, 10)}.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setNotice({ tone: "ok", message: "Export downloaded. It contains your library, ratings, notes and preferences; the API key is never included." });
+    } catch (reason) {
+      setNotice({ tone: "error", message: String(reason) });
+    } finally {
+      setTransferBusy(false);
+    }
+  }
+
+  async function importFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!window.confirm("Merge this export into the current library? A backup of the current database is created first.")) {
+      if (importInput.current) importInput.current.value = "";
+      return;
+    }
+
+    setTransferBusy(true);
+    setNotice(null);
+    try {
+      const text = await file.text();
+      const summary = await importData(text);
+      setTransfer(summary);
+      setNotice({
+        tone: "ok",
+        message: `Imported ${summary.titles} titles and ${summary.library} shelf entries. A backup was written before the merge.`,
+      });
+      await refresh();
+    } catch (reason) {
+      setNotice({ tone: "error", message: String(reason) });
+    } finally {
+      setTransferBusy(false);
+      if (importInput.current) importInput.current.value = "";
     }
   }
 
@@ -191,9 +243,22 @@ export function SettingsScreen() {
         </div>
 
         {settings?.tmdbConfigured ? (
-          <p className="panel-line">
-            Using key <code>{settings.tmdbHint}</code> from {settings.tmdbSource === "environment" ? "an environment variable" : "this device's settings"}.
-          </p>
+          <>
+            <p className="panel-line">
+              Using key <code>{settings.tmdbHint}</code> from{" "}
+              {settings.tmdbSource === "environment"
+                ? "an environment variable"
+                : settings.tmdbSource === "keychain"
+                  ? "the OS keychain"
+                  : "this device's database (keychain unavailable)"}.
+            </p>
+            {!settings.tmdbKeychainAvailable ? (
+              <p className="hint hint-warn">
+                The OS keychain is not available in this session. The key is stored in the local
+                SQLite file with owner-only permissions; the file is excluded from exports.
+              </p>
+            ) : null}
+          </>
         ) : (
           <p className="panel-line">
             Create a free key at themoviedb.org → Settings → API, then paste it below. A v3 key or a
@@ -348,8 +413,63 @@ export function SettingsScreen() {
       <section className="panel">
         <div className="panel-head">
           <div>
+            <h2>Your data</h2>
+            <p className="muted">
+              Export the library, ratings, notes and preferences as one JSON file; import merges it
+              back after a backup.
+            </p>
+          </div>
+          <span className="status status-neutral">JSON</span>
+        </div>
+
+        <p className="panel-line">
+          The export never includes the TMDB key. Importing replaces matching ids and leaves titles
+          that are not in the file alone. A consistent backup is written first.
+        </p>
+
+        <div className="actions">
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() => void exportAll()}
+            disabled={transferBusy}
+          >
+            {transferBusy ? "Working…" : "Export JSON"}
+          </button>
+          <label className="button file-button">
+            <input
+              ref={importInput}
+              type="file"
+              accept=".json,application/json"
+              onChange={(event) => void importFile(event)}
+              disabled={transferBusy}
+            />
+            Import JSON
+          </label>
+        </div>
+
+        {transfer ? (
+          <div className="banner banner-ok" role="status">
+            <strong>Import complete.</strong>
+            <p>
+              {transfer.titles} titles · {transfer.library} shelf entries ·{" "}
+              {transfer.recommendations} recommendations · {transfer.preferences} preferences.
+            </p>
+            <p>
+              Backup: <code>{transfer.backup}</code>
+            </p>
+          </div>
+        ) : null}
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <div>
             <h2>Local store</h2>
-            <p className="muted">One SQLite file shared by the app and the MCP server.</p>
+            <p className="muted">
+              One SQLite file shared by the app and the MCP server. Owner-only permissions, WAL and
+              a pre-migration backup on every schema change.
+            </p>
           </div>
           <span className="status status-neutral">SQLite</span>
         </div>

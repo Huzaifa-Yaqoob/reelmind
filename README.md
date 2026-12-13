@@ -1,11 +1,28 @@
 # ReelMind
 
-A local-first, AI-native movie and anime app. Tauri 2 for Windows, macOS, Linux and Android.
+A local-first, AI-native film, series and anime library for Windows, macOS, Linux and Android.
 
-Phase 1 was the walking skeleton: a Tauri shell, one SQLite store, two metadata providers behind a
-single normalized model, and a search + detail screen that renders only that model.
-Phase 2 makes the store a library the person owns: statuses, half-step ratings with structured
-reasons, taste tags, notes, and a reviewable bulk import for past history.
+**ReelMind 1.0.0** is the complete local loop: one normalized metadata model, a shelf you own,
+structured taste capture, a deterministic explainable recommendation engine, an inbox that updates
+live when an agent writes, and a local MCP server plus portable skill for Claude Code, OpenCode and
+Gemini CLI. No account, no telemetry, no cloud.
+
+## Install
+
+Download the installer for your platform from the latest GitHub release:
+
+- Windows: NSIS `.exe` or MSI
+- macOS: universal `.dmg` (unsigned until signing certificates are configured)
+- Linux: `.deb` or `.AppImage`
+- Android: `.apk` / `.aab` (browsing and the library; the MCP server is desktop-only)
+
+Then:
+
+1. Open ReelMind and add a free TMDB key in **Settings → TMDB**.
+2. Connect an agent once: `reelmind-mcp --install-agents` (or paste `--print-config`).
+3. Ask the agent for three things to watch. The picks appear in **Inbox** live.
+
+From a checkout, use `pnpm install && pnpm dev` instead; the first run builds the MCP sidecar.
 
 ## Requirements
 
@@ -23,9 +40,10 @@ pnpm dev          # tauri dev: Vite on :1420 + the Rust backend
 pnpm dev:web      # frontend only, for layout work (Tauri commands will fail)
 ```
 
-Add your TMDB key in the app: **Settings → TMDB → Save key**. It is stored in the local SQLite
-`settings` table and never leaves the machine. `REELMIND_TMDB_KEY` or `TMDB_API_KEY` also work as
-environment fallbacks for development.
+Add your TMDB key in the app: **Settings → TMDB → Save key**. It goes into the **OS keychain**
+(Secret Service, macOS Keychain, Windows Credential Manager) and never leaves the machine. If the
+keychain is unavailable, ReelMind falls back to the local SQLite file with `0600` permissions and
+says so in Settings. `REELMIND_TMDB_KEY` or `TMDB_API_KEY` also work as environment fallbacks.
 
 ## Where things live
 
@@ -75,8 +93,11 @@ The database is created on first run at the OS app-data directory:
 - macOS: `~/Library/Application Support/com.reelmind.client/reelmind.db`
 - Windows: `%APPDATA%\com.reelmind.client\reelmind.db`
 
-An existing library from the pre-1.0 `com.reelmind.app` folder is copied once into the new `com.reelmind.client` folder. The exact path is shown in Settings. WAL mode and a busy timeout mean the future MCP server can open
-the same file while the app is running.
+An existing library from the pre-1.0 `com.reelmind.app` folder is copied once into the new
+`com.reelmind.client` folder. The exact path is shown in Settings. WAL mode and a busy timeout let
+the MCP server read and write the same file while the app is running. The database is created with
+owner-only permissions, backed up before every migration, and quarantined (not deleted) if it fails
+an integrity check.
 
 ## Local MCP server
 
@@ -87,7 +108,7 @@ binary.
 
 ```bash
 pnpm mcp:build                                  # dist/index.js
-pnpm mcp:test                                   # 47 tests against the app's migrations
+pnpm mcp:test                                   # 54 tests against the app's migrations
 pnpm --filter @reelmind/mcp-server build:binary # dist/reelmind-mcp
 node packages/mcp-server/dist/index.js --print-config
 ```
@@ -146,6 +167,27 @@ release matrix in `.github/workflows/release.yml`, with signed updater artifacts
 prerequisites, signing, notarization and Android notes are in
 [`docs/PACKAGING.md`](docs/PACKAGING.md).
 
+## Your data
+
+- **Export** in Settings writes one JSON file with every title, shelf entry, recommendation, feedback
+  row and preference. The TMDB key is never included.
+- **Import** merges that file back, replaces matching ids, leaves absent titles alone, and writes a
+  consistent backup first.
+- A pre-migration backup (`reelmind.db.backup-*`) is created automatically before every schema
+  change.
+- Deleting the app-data folder removes everything; see `PRIVACY.md` for the keychain entry too.
+
+## Documentation
+
+| Document | What it covers |
+| --- | --- |
+| [`PRIVACY.md`](PRIVACY.md) | what leaves the device, key storage, local files, deletion |
+| [`docs/PACKAGING.md`](docs/PACKAGING.md) | bundles, signing, notarization, updater, Android |
+| [`packages/mcp-server/README.md`](packages/mcp-server/README.md) | every MCP tool, envelopes, config |
+| [`skills/reelmind/README.md`](skills/reelmind/README.md) | skill install and protocols |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | branch/commit conventions, verification, agent-driven work |
+| [`CHANGELOG.md`](CHANGELOG.md) | the 1.0.0 feature set and known limits |
+
 ## Checks
 
 ```bash
@@ -154,8 +196,9 @@ cd src-tauri && cargo test      # schema, store, providers, library invariants, 
 cd src-tauri && cargo clippy --all-targets -- -D warnings
 ```
 
-The suite includes a 5,000-row shelf query and a 100-title import that carries a rating and a
-reason for every row, so the done bar has a repeatable check rather than a one-off manual pass.
+The suite includes a 5,000-row shelf query, a 100-title import that carries a rating and a reason
+for every row, a pre-migration backup test, a corrupt-database recovery test, and a contract test
+for every MCP tool. Current counts: **55 Rust tests**, **54 MCP tests**, clean clippy and builds.
 
 Live smoke test against the real providers (network + a TMDB key). It proves one normalized
 `Title` covers a film, a series and an anime, and that all three land in the same table:

@@ -11,6 +11,7 @@ use crate::providers::Providers;
 use crate::recommendations as rec;
 use crate::settings::{self, SettingsView};
 use crate::store;
+use crate::transfer::{self, TransferSummary};
 
 pub struct AppState {
     db: Db,
@@ -260,6 +261,17 @@ pub fn act_on_recommendation(
 pub fn get_queue(state: State<'_, AppState>, limit: Option<i64>) -> Result<rec::Queue, AppError> {
     let conn = state.db.connect()?;
     rec::queue(&conn, limit.unwrap_or(30))
+}
+
+#[tauri::command]
+pub fn export_data(state: State<'_, AppState>) -> Result<String, AppError> {
+    let conn = state.db.connect()?;
+    transfer::export(&conn)
+}
+
+#[tauri::command]
+pub fn import_data(state: State<'_, AppState>, data: String) -> Result<TransferSummary, AppError> {
+    transfer::import(&state.db, &data)
 }
 
 #[tauri::command]

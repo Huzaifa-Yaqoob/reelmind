@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { generateRecommendations, recomputeWeights, resetWeights, weightTable } from "./engine.js";
 import { rateTitle, upsertEntry } from "./library.js";
-import { recordFeedback } from "./recommendations.js";
+import { listRecommendations, recordFeedback } from "./recommendations.js";
 import { createTempDb, removeTempDb } from "./test-helpers.js";
 
 let db: Db | null = null;
@@ -212,6 +212,53 @@ describe("recommendation engine", () => {
     const afterReset = await generateRecommendations(conn, { limit: 20, includeProviders: false });
     const again = afterReset.candidates.find((candidate) => candidate.title.id === target.title.id);
     expect(again?.score).toBeCloseTo(target.score, 5);
+  });
+
+  it("handles 5,000 titles and 200 stored recommendations", async () => {
+    const conn = createTempDb();
+    db = conn;
+
+    for (let index = 0; index < 30; index += 1) {
+      const id = likedSeed(conn, index);
+      rating(conn, id, 9, ["tone", "story"]);
+    }
+
+    conn.raw.exec("BEGIN");
+    const insert = conn.raw.prepare(
+      `INSERT INTO titles (id, kind, title, year, genres, studios, keywords, people, popularity, source, updated_at)
+       VALUES (?, 'movie', ?, ?, ?, '[]', '[]', '[]', ?, 'test', 0)`,
+    );
+    for (let index = 0; index < 5_000; index += 1) {
+      insert.run(
+        `tmdb:movie:${20_000 + index}`,
+        `Bulk Title ${index}`,
+        2000 + (index % 25),
+        JSON.stringify(index % 2 === 0 ? ["Drama"] : ["Action"]),
+        10 + (index % 90),
+      );
+    }
+    conn.raw.exec("COMMIT");
+
+    const started = Date.now();
+    const run = await generateRecommendations(conn, { limit: 50, includeProviders: false });
+    const generationMs = Date.now() - started;
+    expect(run.candidates).toHaveLength(50);
+    expect(generationMs).toBeLessThan(10_000);
+
+    conn.raw.exec("BEGIN");
+    const rec = conn.raw.prepare(
+      `INSERT INTO recommendations (id, batch_id, title_id, score, reason, signals, status, source, confidence, rationale, created_at, updated_at)
+       VALUES (?, 'perf', ?, 0.5, 'bulk', '[]', 'new', 'affinity', 'medium', NULL, 1, 1)`,
+    );
+    for (let index = 0; index < 200; index += 1) {
+      rec.run(`rec_perf_${index}`, `tmdb:movie:${20_000 + index}`);
+    }
+    conn.raw.exec("COMMIT");
+
+    const listStart = Date.now();
+    const stored = listRecommendations(conn, { limit: 500 });
+    expect(stored.length).toBeGreaterThanOrEqual(200);
+    expect(Date.now() - listStart).toBeLessThan(1_500);
   });
 
   it("stores the weights for inspection", async () => {

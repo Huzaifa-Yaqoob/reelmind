@@ -36,9 +36,19 @@ export interface SearchResponse {
 
 export interface SettingsView {
   tmdbConfigured: boolean;
-  tmdbSource?: "settings" | "environment";
+  tmdbSource?: "keychain" | "settings" | "environment";
   tmdbHint?: string;
+  tmdbKeychainAvailable: boolean;
   dbPath: string;
+}
+
+export interface TransferSummary {
+  titles: number;
+  library: number;
+  recommendations: number;
+  feedback: number;
+  preferences: number;
+  backup: string;
 }
 
 export interface ProviderStatus {

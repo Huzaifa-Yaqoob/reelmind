@@ -1,6 +1,7 @@
 import type { Db } from "./db.js";
 import { now, withWrite } from "./db.js";
 import { ToolError } from "./errors.js";
+import { keychainKey } from "./keychain.js";
 import type { ExternalIds, Title, TitleKind } from "./model.js";
 
 const TMDB_API = "https://api.themoviedb.org/3";
@@ -159,7 +160,13 @@ interface AniListMedia {
   tags?: Array<{ name?: string; rank?: number | null; isMediaSpoiler?: boolean | null }> | null;
 }
 
-export function tmdbKey(db: Db): string | null {
+export function tmdbKey(
+  db: Db,
+  readKeychain: () => string | null = keychainKey,
+): string | null {
+  const fromKeychain = readKeychain();
+  if (fromKeychain?.trim()) return fromKeychain.trim();
+
   const stored = db.raw
     .prepare("SELECT value FROM settings WHERE key = 'tmdb_api_key'")
     .get() as Record<string, unknown> | undefined;
