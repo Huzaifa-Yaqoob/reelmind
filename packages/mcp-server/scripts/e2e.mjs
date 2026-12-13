@@ -8,8 +8,10 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 const packageDir = path.resolve(import.meta.dirname, "..");
 const repo = path.resolve(packageDir, "..", "..");
 const migrations = path.join(repo, "src-tauri", "migrations");
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "reelmind-mcp-e2e-"));
-const dbPath = path.join(dir, "reelmind.db");
+const target = process.env.REELMIND_E2E_DB;
+const dir = target ? path.dirname(target) : fs.mkdtempSync(path.join(os.tmpdir(), "reelmind-mcp-e2e-"));
+const dbPath = target ?? path.join(dir, "reelmind.db");
+if (target) fs.rmSync(target, { force: true });
 
 const raw = new DatabaseSync(dbPath);
 raw.exec("CREATE TABLE schema_version (version TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)");
@@ -151,5 +153,5 @@ if (row?.status !== "watched" || row?.rating_x2 !== 17) throw new Error("DB libr
 if (rec?.status !== "dismissed") throw new Error("DB recommendation mismatch");
 check.close();
 
-fs.rmSync(dir, { recursive: true, force: true });
-console.log("MCP end-to-end: PASS");
+if (!target) fs.rmSync(dir, { recursive: true, force: true });
+console.log("MCP end-to-end: PASS", dbPath);
