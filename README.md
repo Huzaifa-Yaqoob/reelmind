@@ -35,6 +35,7 @@ environment fallbacks for development.
 | `src-tauri/src/providers/` | TMDB and AniList adapters plus the merge/dedupe pass. |
 | `src-tauri/src/library.rs` | The person's shelf: status, rating, aspect vocabulary, filters. |
 | `src-tauri/src/import.rs` | CSV/JSON parsing, id-first matching, review queue and commit. |
+| `packages/mcp-server/` | Local stdio MCP server over the same database. |
 | `src-tauri/src/db.rs` | App-data database path, PRAGMAs, migration runner. |
 | `src-tauri/migrations/` | Numbered SQL. Never edit an applied file. |
 
@@ -74,6 +75,28 @@ The database is created on first run at the OS app-data directory:
 
 The exact path is shown in Settings. WAL mode and a busy timeout mean the future MCP server can open
 the same file while the app is running.
+
+## Local MCP server
+
+`packages/mcp-server` is a TypeScript MCP server over stdio. It reads and writes the same SQLite
+file the app uses, so an agent can search, add, rate, note and recommend titles while the app is
+open. It uses Node's built-in `node:sqlite` (no native addon) and also compiles to a single Bun
+binary.
+
+```bash
+pnpm mcp:build                                  # dist/index.js
+pnpm mcp:test                                   # 29 tests against the app's migrations
+pnpm --filter @reelmind/mcp-server build:binary # dist/reelmind-mcp
+node packages/mcp-server/dist/index.js --print-config
+```
+
+`--print-config` emits pasteable config for Claude Code, OpenCode and Gemini CLI, pointed at this
+checkout and the app database. The full tool reference, envelopes and invariants are in
+`packages/mcp-server/README.md`.
+
+The server never migrates the database: the app owns the schema, and the server checks
+`schema_version` and stops with a clear message when the app needs to be opened once after an
+upgrade.
 
 ## Checks
 

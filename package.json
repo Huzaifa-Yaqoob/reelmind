@@ -9,7 +9,9 @@
     "dev:web": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "mcp:build": "pnpm --filter @reelmind/mcp-server build",
+    "mcp:test": "pnpm --filter @reelmind/mcp-server test"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.34",

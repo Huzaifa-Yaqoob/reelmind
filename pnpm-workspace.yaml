@@ -1,3 +1,9 @@
+packages:
+  - "packages/*"
+
+allowBuilds:
+  esbuild: true
+
 minimumReleaseAgeExclude:
   - '@tauri-apps/cli-darwin-arm64@2.13.1'
   - '@tauri-apps/cli-darwin-x64@2.13.1'

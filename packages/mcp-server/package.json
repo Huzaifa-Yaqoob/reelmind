@@ -1,0 +1,52 @@
+{
+  "name": "@reelmind/mcp-server",
+  "version": "0.1.0",
+  "private": false,
+  "description": "ReelMind's local MCP server: read and write the same SQLite library the app uses.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "bin": {
+    "reelmind-mcp": "dist/index.js"
+  },
+  "main": "dist/index.js",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist/index.js",
+    "dist/*.js",
+    "dist/*.js.map",
+    "README.md"
+  ],
+  "keywords": [
+    "mcp",
+    "reelmind",
+    "movies",
+    "anime",
+    "local-first"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/bundle.mjs",
+    "build:binary": "bun build src/index.ts --compile --outfile dist/reelmind-mcp",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "start": "node dist/index.js",
+    "prepublishOnly": "pnpm build",
+    "e2e": "node scripts/e2e.mjs",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
