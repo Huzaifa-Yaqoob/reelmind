@@ -11,7 +11,10 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "mcp:build": "pnpm --filter @reelmind/mcp-server build",
-    "mcp:test": "pnpm --filter @reelmind/mcp-server test"
+    "mcp:test": "pnpm --filter @reelmind/mcp-server test",
+    "skill:check": "node skills/reelmind/scripts/protocol-check.mjs",
+    "skill:simulate": "node packages/mcp-server/scripts/skill-simulation.mjs",
+    "skill:install": "node skills/reelmind/scripts/install.mjs"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.34",

@@ -36,6 +36,7 @@ environment fallbacks for development.
 | `src-tauri/src/library.rs` | The person's shelf: status, rating, aspect vocabulary, filters. |
 | `src-tauri/src/import.rs` | CSV/JSON parsing, id-first matching, review queue and commit. |
 | `packages/mcp-server/` | Local stdio MCP server over the same database. |
+| `skills/reelmind/` | Portable agent skill: interview, import, taxonomy and recommendation protocols. |
 | `src-tauri/src/db.rs` | App-data database path, PRAGMAs, migration runner. |
 | `src-tauri/migrations/` | Numbered SQL. Never edit an applied file. |
 
@@ -85,7 +86,7 @@ binary.
 
 ```bash
 pnpm mcp:build                                  # dist/index.js
-pnpm mcp:test                                   # 29 tests against the app's migrations
+pnpm mcp:test                                   # 31 tests against the app's migrations
 pnpm --filter @reelmind/mcp-server build:binary # dist/reelmind-mcp
 node packages/mcp-server/dist/index.js --print-config
 ```
@@ -97,6 +98,24 @@ checkout and the app database. The full tool reference, envelopes and invariants
 The server never migrates the database: the app owns the schema, and the server checks
 `schema_version` and stops with a clear message when the app needs to be opened once after an
 upgrade.
+
+## Agent skill
+
+`skills/reelmind` is the judgment layer: a portable `SKILL.md` plus five references that tell any
+capable agent how to interview a person, import a history, fill the taste taxonomy, and recommend
+with evidence from their own notes. It never invents ratings and never recommends something already
+watched or dropped.
+
+```bash
+pnpm skill:check                 # frontmatter, vocabulary, tool names, installer dry run
+pnpm skill:simulate              # blank interview + 60-title recommendation, through real MCP calls
+pnpm skill:install --dry-run     # show the Claude / OpenCode / Gemini destinations
+pnpm skill:install               # symlink into the three user skill folders
+pnpm skill:install --project     # project-local copies instead
+```
+
+The installer supports `--copy`, `--force` (backs up an existing install, never deletes it), and
+`--target claude,opencode,gemini`. The skill assumes the MCP server above is configured.
 
 ## Checks
 

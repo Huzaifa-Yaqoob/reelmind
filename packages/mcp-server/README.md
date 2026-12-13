@@ -24,7 +24,7 @@ Override it with `--db <path>` or `REELMIND_DB_PATH`. The app's Settings screen 
 ```bash
 pnpm install
 pnpm mcp:build          # tsc + one bundled dist/index.js
-pnpm mcp:test           # 29 unit tests against the real migration files
+pnpm mcp:test           # 31 unit tests against the real migration files
 ```
 
 Two distributables come out of the package:
@@ -109,7 +109,7 @@ Every read tool is safe to call freely. Writes are idempotent except recommendat
 | `search_metadata` | TMDB + AniList search results normalized into one `Title`, stored locally. Reads the app's merged cache first. |
 | `get_title` | One stored title, its library record, and whether stale details were refreshed. |
 | `list_library` | Filtered shelf rows (kind, status, rating, genre, year, text), matching total and status counts. |
-| `get_taste_profile` | Status counts, rating average and spread, liked/disliked aspects, vibe tags, top genres, recommend rate, rewatches, and the closed vocabulary. |
+| `get_taste_profile` | Status counts, rating average and spread, liked/disliked aspects, vibe tags, top genres, recommend rate, rewatches, global preferences and the closed vocabulary. |
 | `get_history_stats` | Watched/watching/wishlist/dropped counts, completion rate, ratings, rewatches, kind mix, watched per year. |
 | `build_candidate_pool` | A raw pool of unseen or wishlist titles by kind, genre and year. Not a ranking. |
 | `list_recommendations` | Stored recommendations, best score first. |
@@ -125,6 +125,8 @@ Every read tool is safe to call freely. Writes are idempotent except recommendat
 | `set_taste_aspects` | Sets liked/disliked aspects and vibe tags; omitted fields stay unchanged. |
 | `add_note` | Sets (or clears) the one free-text note, max 4000 characters. |
 | `record_history` | Marks watched, sets the last-watched date, optionally counts a rewatch. |
+| `set_recommend` | Records the would-recommend-to-a-friend flag independently of a rating. |
+| `set_taste_preference` | Stores one global preference (dub/sub, pacing, sequels, filler, eras, studios, formats, avoid, notes). |
 | `save_recommendation` | Stores a score, reason and explainable signals; idempotent on `batchId + titleId` or a supplied id. |
 | `record_recommendation_feedback` | Records `up`, `down`, `dismiss` or `watched`; dismiss/watched move the status. |
 

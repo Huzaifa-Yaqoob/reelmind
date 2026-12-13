@@ -12,10 +12,12 @@ import {
   rateTitle,
   readEntry,
   recordHistory,
+  setRecommend,
   setStatus,
   setTasteAspects,
   upsertEntry,
 } from "./library.js";
+import { PREFERENCE_KEYS, setPreference } from "./preferences.js";
 import { getTitleDetail, searchMetadata } from "./providers.js";
 import {
   getRecommendation,
@@ -270,6 +272,18 @@ export function registerTools(server: McpServer, db: Db): void {
   );
 
   server.registerTool(
+    "set_recommend",
+    {
+      title: "Set the recommend-to-a-friend flag",
+      description:
+        "Record whether the person would recommend this title to a friend. Separate from a rating, because an unrated title can still be a recommendation.",
+      inputSchema: { titleId: titleIdSchema, recommend: z.boolean() },
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    (args) => run(() => setRecommend(db, args.titleId, args.recommend)),
+  );
+
+  server.registerTool(
     "add_note",
     {
       title: "Write a note",
@@ -315,6 +329,21 @@ export function registerTools(server: McpServer, db: Db): void {
       annotations: { readOnlyHint: false, idempotentHint: true },
     },
     (args) => run(() => saveRecommendation(db, args)),
+  );
+
+  server.registerTool(
+    "set_taste_preference",
+    {
+      title: "Set a global taste preference",
+      description:
+        "Store one global preference used by the interview and the recommendation protocol: dubSub (sub/dub/either), pacing (slow-ok/fast-only), sequels (yes/case-by-case/no), filler (skip/ok), eras, studios, formats, avoid and notes. get_taste_profile returns them.",
+      inputSchema: {
+        key: z.enum(PREFERENCE_KEYS),
+        value: z.union([z.string(), z.array(z.string())]),
+      },
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    (args) => run(() => setPreference(db, args.key, args.value)),
   );
 
   server.registerTool(

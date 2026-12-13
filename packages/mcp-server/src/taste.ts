@@ -1,6 +1,7 @@
 import type { Db } from "./db.js";
 import { ToolError } from "./errors.js";
 import { counts, readEntry } from "./library.js";
+import { getPreferences, type PreferenceKey, type PreferenceValue } from "./preferences.js";
 import {
   idsFor,
   loadTitle,
@@ -27,6 +28,7 @@ export interface TasteProfile {
   topGenres: Counted[];
   recommendRate: number | null;
   rewatchTotal: number;
+  preferences: Partial<Record<PreferenceKey, PreferenceValue>>;
 }
 
 function tally(map: Map<string, number>, value: string): void {
@@ -89,6 +91,7 @@ export function getTasteProfile(db: Db): TasteProfile {
     topGenres: counted(genres, 15),
     recommendRate: entries.length ? Math.round((recommends / entries.length) * 100) / 100 : null,
     rewatchTotal,
+    preferences: getPreferences(db),
   };
 }
 

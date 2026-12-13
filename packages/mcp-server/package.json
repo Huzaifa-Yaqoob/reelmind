@@ -37,7 +37,9 @@
     "start": "node dist/index.js",
     "prepublishOnly": "pnpm build",
     "e2e": "node scripts/e2e.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "simulate": "node scripts/skill-simulation.mjs",
+    "seed-skill-test": "node scripts/seed-skill-test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

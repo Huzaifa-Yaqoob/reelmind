@@ -326,6 +326,10 @@ export function setTasteAspects(
   return upsertEntry(db, titleId, patch);
 }
 
+export function setRecommend(db: Db, titleId: string, recommend: boolean): LibraryEntry {
+  return upsertEntry(db, titleId, { recommend });
+}
+
 export function addNote(db: Db, titleId: string, note: string | null): LibraryEntry {
   return upsertEntry(db, titleId, { note });
 }

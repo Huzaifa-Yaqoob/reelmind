@@ -59,7 +59,7 @@ function payload(result) {
 const tools = await client.listTools();
 console.log("tools:", tools.tools.length);
 console.log(tools.tools.map((tool) => tool.name).join(", "));
-if (tools.tools.length !== 16) throw new Error(`expected 16 tools, got ${tools.tools.length}`);
+if (tools.tools.length !== 18) throw new Error(`expected 18 tools, got ${tools.tools.length}`);
 
 const add = payload(
   await client.callTool({
@@ -94,9 +94,20 @@ const listed = payload(await client.callTool({ name: "list_library", arguments: 
 console.log("list:", listed.ok, listed.data.total, listed.data.rows[0].title);
 if (!listed.ok || listed.data.total !== 1) throw new Error("list failed");
 
+const pref = payload(
+  await client.callTool({
+    name: "set_taste_preference",
+    arguments: { key: "dubSub", value: "sub" },
+  }),
+);
+console.log("preference:", pref.ok, pref.data);
+if (!pref.ok || pref.data !== "sub") throw new Error("preference write failed");
+
 const profile = payload(await client.callTool({ name: "get_taste_profile", arguments: {} }));
 console.log("profile:", profile.ok, profile.data.rated, profile.data.averageRating, profile.data.likedAspects);
-if (!profile.ok || profile.data.rated !== 1) throw new Error("profile failed");
+if (!profile.ok || profile.data.rated !== 1 || profile.data.preferences.dubSub !== "sub") {
+  throw new Error("profile failed");
+}
 
 const pool = payload(
   await client.callTool({
