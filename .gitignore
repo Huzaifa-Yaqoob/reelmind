@@ -1,0 +1,16 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# local secrets and machine-specific files
+.env
+.env.local
+*.local
+*.db
+*.db-wal
+*.db-shm
+
+.DS_Store
+Thumbs.db
+*.log
