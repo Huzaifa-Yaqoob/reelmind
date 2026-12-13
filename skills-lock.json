@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "handoff-delivery": {
+      "commit": "2e14cdbda3793a067bddaef3ff7e720217edeb6b",
+      "computedHash": "b8d614951f3fc9e41d32a67d1e0b6d38eea8a0747d2dd58d191ebed40fdb99bb",
+      "skillPath": "handoff-delivery/SKILL.md",
+      "source": "huzaifa-web-studio/handoff-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

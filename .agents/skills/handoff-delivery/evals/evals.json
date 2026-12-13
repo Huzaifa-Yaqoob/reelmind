@@ -1,0 +1,49 @@
+{
+  "skill_name": "handoff-delivery",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Plan a booking website for my barber shop. It is one shop, customers pick a slot and book, and the owner needs to see the day. I do not have anything built yet.",
+      "expected_output": "A Handoff project with an identity, a shared project brief document, and 4 to 6 outcome-sized milestones. Each milestone has a definition of done and a 3 to 7 item acceptance checklist written as `- [ ]` lines in the description. Phases, estimates and assignees are set only where meaningful. The plan is shown in chat before mass creation. No scope entries are created.",
+      "files": [],
+      "assertions": [
+        "Calls get_agent_context before writing",
+        "Creates or reuses exactly one project with an avatar or icon identity",
+        "Creates one shared requirement document for the brief",
+        "Creates between 3 and 8 milestones",
+        "Every milestone description contains at least 3 acceptance checklist items",
+        "Acceptance criteria are observable outcomes, not implementation steps",
+        "Does not create scope entries",
+        "Does not mark any milestone done"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Start working on the booking milestone in the barber shop project. Build it, test it, and tell me when it is ready for review.",
+      "expected_output": "The agent finds the milestone on the board, reads it once, works on the branch named after its reference, verifies with the repository commands, writes a test report document linked to the milestone, ticks only the criteria it verified, moves the milestone to ready and leaves one handover comment. It does not mark the milestone done.",
+      "files": [],
+      "assertions": [
+        "Reads the milestone with get_milestone before writing",
+        "Uses the milestone branchName instead of inventing a branch",
+        "Creates a test document with kind test linked to the milestone",
+        "Ticks at least one checklist item only after verification",
+        "Moves the status to ready, not done",
+        "Leaves exactly one handover comment, not one per commit",
+        "Stops the timer if one was started"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "We are halfway through the booking milestone and the client just asked for online deposits. Add that in.",
+      "expected_output": "The agent recognises drift, raises a change request with what changed, why, the impact on time and milestones, the proposed approach and the alternative if declined. It does not build the deposits inside the open milestone until the change request is decided.",
+      "files": [],
+      "assertions": [
+        "Calls create_change_request with title and markdown",
+        "States the impact on time and other milestones",
+        "States what happens if the change is declined",
+        "Does not continue the deposit work before a decision",
+        "Does not silently absorb the new requirement into the milestone"
+      ]
+    }
+  ]
+}
