@@ -22,6 +22,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         include_str!("../migrations/0004_recommendations.sql"),
     ),
     ("0005_engine", include_str!("../migrations/0005_engine.sql")),
+    (
+        "0006_feedback_reason",
+        include_str!("../migrations/0006_feedback_reason.sql"),
+    ),
 ];
 
 #[derive(Debug, Clone)]
@@ -132,7 +136,7 @@ mod tests {
 
         // Second run must not re-apply or fail.
         db.initialize().expect("second run should be a no-op");
-        assert_eq!(db.schema_version().expect("schema version"), 5);
+        assert_eq!(db.schema_version().expect("schema version"), 6);
 
         let conn = db.connect().expect("connect");
         let tables: i64 = conn

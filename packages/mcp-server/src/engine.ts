@@ -206,7 +206,7 @@ function feedbackAdjustments(db: Db): Map<string, number> {
   const since = feedbackResetAt(db);
   const rows = db.raw
     .prepare(
-      `SELECT f.verdict, r.signals
+      `SELECT f.verdict, f.reason, r.signals
        FROM recommendation_feedback f
        JOIN recommendations r ON r.id = f.recommendation_id
        WHERE f.created_at > ?`,
@@ -221,9 +221,12 @@ function feedbackAdjustments(db: Db): Map<string, number> {
     watched: 0.34,
   };
 
+  const violent = /(violence|violent|gore|brutal|war|action|revenge|murder|crime)/i;
+
   for (const row of rows) {
     const delta = adjustment[String(row.verdict)] ?? 0;
     if (!delta) continue;
+    const reason = row.reason == null ? null : String(row.reason);
 
     let signals: Signal[] = [];
     try {
@@ -240,7 +243,21 @@ function feedbackAdjustments(db: Db): Map<string, number> {
         continue;
       }
       const normalized = (signal.weight ?? 0) / max;
-      out.set(signal.key, (out.get(signal.key) ?? 0) + delta * normalized);
+      let extra = 0;
+
+      if (reason === "too-slow" && (signal.key.includes("pacing") || signal.key === "aspect:pacing")) {
+        extra = -0.18;
+      } else if (reason === "too-fast" && signal.key.includes("pacing:short")) {
+        extra = -0.12;
+      } else if (reason === "too-violent" && violent.test(`${signal.key} ${signal.label ?? ""}`)) {
+        extra = -0.24;
+      } else if (reason === "wrong-mood" && signal.key === "aspect:tone") {
+        extra = -0.16;
+      } else if (reason === "not-my-genre" && signal.key.startsWith("genre:")) {
+        extra = -0.14;
+      }
+
+      out.set(signal.key, (out.get(signal.key) ?? 0) + delta * normalized + extra);
     }
   }
 
@@ -796,9 +813,15 @@ export async function generateRecommendations(db: Db, options: GenerateOptions =
 
     for (const item of scored) {
       const id = `rec_${createHash("sha1").update(`${runId}|${item.title.id}`).digest("hex").slice(0, 20)}`;
-      const top = item.signals.filter((signal) => signal.weight > 0).slice(0, 2);
+      const top = item.signals
+        .filter(
+          (signal) =>
+            signal.weight > 0.1 &&
+            !["format", "novelty", "era"].includes(signal.kind),
+        )
+        .slice(0, 2);
       const reason = top.length
-        ? `Matches your ${top.map((signal) => signal.label.toLowerCase()).join(" and ")}.`
+        ? `Fits your ${top.map((signal) => signal.label.toLowerCase()).join(" and ")} pattern.`
         : "A low-confidence candidate from the affinity pool.";
 
       insert.run(

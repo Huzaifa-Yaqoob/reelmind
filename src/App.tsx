@@ -2,9 +2,12 @@ import { HashRouter, NavLink, Route, Routes } from "react-router-dom";
 
 import { DetailScreen } from "./screens/DetailScreen";
 import { ImportScreen } from "./screens/ImportScreen";
+import { InboxScreen } from "./screens/InboxScreen";
 import { LibraryScreen } from "./screens/LibraryScreen";
+import { QueueScreen } from "./screens/QueueScreen";
 import { SearchScreen } from "./screens/SearchScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { useLiveData } from "./live";
 
 export function App() {
   return (
@@ -24,6 +27,9 @@ export function App() {
             <NavLink to="/" end className="topnav-link">
               Search
             </NavLink>
+            <NavLink to="/inbox" className="topnav-link">
+              Inbox
+            </NavLink>
             <NavLink to="/library" className="topnav-link">
               Library
             </NavLink>
@@ -37,6 +43,8 @@ export function App() {
         <main className="main">
           <Routes>
             <Route path="/" element={<SearchScreen />} />
+            <Route path="/inbox" element={<InboxScreen />} />
+            <Route path="/queue" element={<QueueScreen />} />
             <Route path="/library" element={<LibraryScreen />} />
             <Route path="/import" element={<ImportScreen />} />
             <Route path="/title/:id" element={<DetailScreen />} />
@@ -52,7 +60,25 @@ export function App() {
             />
           </Routes>
         </main>
+        <LiveToast />
       </div>
     </HashRouter>
+  );
+}
+
+function LiveToast() {
+  const { toast, dismissToast } = useLiveData();
+  if (!toast) return null;
+
+  return (
+    <div className="toast" role="status">
+      <span>{toast}</span>
+      <NavLink to="/inbox" className="toast-link" onClick={dismissToast}>
+        Open inbox
+      </NavLink>
+      <button type="button" className="toast-close" onClick={dismissToast} aria-label="Dismiss">
+        ×
+      </button>
+    </div>
   );
 }

@@ -185,7 +185,9 @@ Idempotent on `batchId + titleId`, or pass an explicit `id`.
 ### `record_recommendation_feedback`
 
 ```json
-{ "recommendationId": "rec_…", "verdict": "watched", "note": "Watched it twice." }
+{ "recommendationId": "rec_…", "verdict": "down", "reason": "too-slow", "note": "Dragged." }
 ```
 
-`dismiss` and `watched` also move the recommendation's status.
+`reason` is one of `too-slow`, `too-fast`, `wrong-mood`, `too-violent`, `not-my-genre`,
+`already-seen`, `other`. A `down` or `dismiss` moves the status to dismissed; `watched` moves it to
+watched. The weights recompute so the next run moves.

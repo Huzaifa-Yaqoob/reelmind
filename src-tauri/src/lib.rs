@@ -6,10 +6,13 @@ pub mod import;
 pub mod library;
 pub mod model;
 pub mod providers;
+pub mod recommendations;
 pub mod settings;
 pub mod store;
 
-use tauri::Manager;
+use std::time::Duration;
+
+use tauri::{Emitter, Manager};
 
 pub fn run() {
     tauri::Builder::default()
@@ -18,6 +21,46 @@ pub fn run() {
             let database = db::Db::new(directory.join("reelmind.db"));
 
             database.initialize()?;
+
+            // The MCP server writes straight into the same SQLite file. Poll a cheap
+            // fingerprint and tell the UI when recommendations or the shelf changed.
+            let watch_db = database.clone();
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let mut last = watch_db
+                    .connect()
+                    .ok()
+                    .and_then(|conn| recommendations::fingerprint(&conn).ok());
+
+                loop {
+                    tokio::time::sleep(Duration::from_millis(1500)).await;
+                    let Ok(conn) = watch_db.connect() else {
+                        continue;
+                    };
+                    let Ok(next) = recommendations::fingerprint(&conn) else {
+                        continue;
+                    };
+
+                    if Some(next) != last {
+                        let added = last
+                            .map(|previous| {
+                                (next.recommendation_count - previous.recommendation_count).max(0)
+                            })
+                            .unwrap_or(0);
+                        let payload = serde_json::json!({
+                            "recommendationsChangedAt": next.recommendations_changed_at,
+                            "libraryChangedAt": next.library_changed_at,
+                            "feedbackCount": next.feedback_count,
+                            "recommendationCount": next.recommendation_count,
+                            "newRecommendations": added,
+                            "at": db::now(),
+                        });
+                        let _ = handle.emit("reelmind://changed", payload);
+                        last = Some(next);
+                    }
+                }
+            });
+
             app.manage(commands::AppState::new(database));
 
             Ok(())
@@ -44,6 +87,11 @@ pub fn run() {
             commands::skip_import_row,
             commands::resolve_import,
             commands::commit_import,
+            commands::list_recommendations,
+            commands::get_recommendation,
+            commands::act_on_recommendation,
+            commands::get_queue,
+            commands::get_related_titles,
         ])
         .run(tauri::generate_context!())
         .expect("ReelMind failed to start");

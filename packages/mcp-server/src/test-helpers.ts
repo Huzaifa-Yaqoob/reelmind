@@ -21,7 +21,7 @@ export interface SeedTitle {
 }
 
 /** Build a database from the exact SQL files the Tauri app applies. */
-export function createTempDb(upToSchema = 5): Db {
+export function createTempDb(upToSchema = 6): Db {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "reelmind-mcp-test-"));
   const file = path.join(dir, "reelmind.db");
   const raw = new DatabaseSync(file);

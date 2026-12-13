@@ -8,6 +8,7 @@ use crate::import::{self, CommitResult, ImportFormat, ImportPreview, ResolveResu
 use crate::library::{self, EntryInput, LibraryEntry, LibraryItem, LibraryPage, TasteSnapshot};
 use crate::model::{SearchResponse, Title, TitleKind};
 use crate::providers::Providers;
+use crate::recommendations as rec;
 use crate::settings::{self, SettingsView};
 use crate::store;
 
@@ -217,6 +218,58 @@ pub fn commit_import(
 ) -> Result<CommitResult, AppError> {
     let conn = state.db.connect()?;
     import::commit(&conn, &batch_id)
+}
+
+#[tauri::command]
+pub fn list_recommendations(
+    state: State<'_, AppState>,
+    status: Option<String>,
+    limit: Option<i64>,
+) -> Result<Vec<rec::Recommendation>, AppError> {
+    let conn = state.db.connect()?;
+    rec::list(&conn, status.as_deref(), limit.unwrap_or(100))
+}
+
+#[tauri::command]
+pub fn get_recommendation(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<rec::Recommendation, AppError> {
+    let conn = state.db.connect()?;
+    rec::get(&conn, &id)
+}
+
+#[tauri::command]
+pub fn act_on_recommendation(
+    state: State<'_, AppState>,
+    id: String,
+    action: String,
+    reason: Option<String>,
+    note: Option<String>,
+) -> Result<rec::Recommendation, AppError> {
+    let action = rec::Action::parse(&action).ok_or_else(|| {
+        AppError::msg(format!(
+            "'{action}' is not a recommendation action. Use save, watched, reject or dismiss."
+        ))
+    })?;
+    let conn = state.db.connect()?;
+    rec::act(&conn, &id, action, reason.as_deref(), note.as_deref())
+}
+
+#[tauri::command]
+pub fn get_queue(state: State<'_, AppState>, limit: Option<i64>) -> Result<rec::Queue, AppError> {
+    let conn = state.db.connect()?;
+    rec::queue(&conn, limit.unwrap_or(30))
+}
+
+#[tauri::command]
+pub fn get_related_titles(
+    state: State<'_, AppState>,
+    title_id: String,
+    limit: Option<i64>,
+) -> Result<Vec<Title>, AppError> {
+    let conn = state.db.connect()?;
+    rec::related(&conn, &title_id, limit.unwrap_or(6))
 }
 
 #[tauri::command]

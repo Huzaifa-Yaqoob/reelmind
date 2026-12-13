@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
-import { getTitle, openExternal } from "../api";
+import { getRelatedTitles, getTitle, openExternal } from "../api";
 import { LibraryEditor } from "../components/LibraryEditor";
 import { Poster } from "../components/Poster";
+import { TitleCard } from "../components/TitleCard";
 import { KIND_LABEL } from "../labels";
+import { useLiveData } from "../live";
 import type { Title } from "../types";
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -60,6 +62,8 @@ export function DetailScreen() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
+  const [related, setRelated] = useState<Title[]>([]);
+  const { version } = useLiveData();
 
   const load = useCallback(() => setAttempt((value) => value + 1), []);
 
@@ -86,6 +90,24 @@ export function DetailScreen() {
       cancelled = true;
     };
   }, [id, attempt]);
+
+  useEffect(() => {
+    if (!title) {
+      setRelated([]);
+      return;
+    }
+    let cancelled = false;
+    getRelatedTitles(title.id, 6)
+      .then((rows) => {
+        if (!cancelled) setRelated(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setRelated([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [title, version]);
 
   if (loading) {
     return (
@@ -187,6 +209,20 @@ export function DetailScreen() {
           </p>
         </div>
       </div>
+
+      {related.length > 0 ? (
+        <section className="related">
+          <div className="results-head">
+            <h2>More like this</h2>
+            <p className="muted">Shared genres, keywords, studios or people.</p>
+          </div>
+          <div className="grid">
+            {related.map((item) => (
+              <TitleCard key={item.id} title={item} />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <div className="detail-library">
         <LibraryEditor titleId={title.id} titleName={title.title} />

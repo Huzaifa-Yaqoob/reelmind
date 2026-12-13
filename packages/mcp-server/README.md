@@ -132,7 +132,7 @@ Every read tool is safe to call freely. Writes are idempotent except recommendat
 | `save_recommendation` | Stores a score, reason and explainable signals; idempotent on `batchId + titleId` or a supplied id. |
 | `recompute_taste_weights` | Rebuilds the weights from the library and all feedback. |
 | `reset_taste_weights` | Drops the feedback adjustments and rebuilds the base weights. |
-| `record_recommendation_feedback` | Records `up`, `down`, `dismiss` or `watched`; dismiss/watched move the status and the weights recompute. |
+| `record_recommendation_feedback` | Records `up`, `down`, `dismiss` or `watched`, plus an optional structured reason (`too-slow`, `too-fast`, `wrong-mood`, `too-violent`, `not-my-genre`, `already-seen`, `other`). A down/reject moves the status and the weights recompute. |
 
 ### Invariants the server enforces
 

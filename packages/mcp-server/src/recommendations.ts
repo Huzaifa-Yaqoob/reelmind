@@ -7,6 +7,14 @@ import { loadTitle, requireTitle, type Title } from "./model.js";
 
 export type RecommendationStatus = "new" | "saved" | "dismissed" | "watched";
 export type FeedbackVerdict = "up" | "down" | "dismiss" | "watched";
+export type FeedbackReason =
+  | "too-slow"
+  | "too-fast"
+  | "wrong-mood"
+  | "too-violent"
+  | "not-my-genre"
+  | "already-seen"
+  | "other";
 
 export type Confidence = "high" | "medium" | "low";
 
@@ -54,6 +62,7 @@ export interface RecommendationFeedback {
   id: number;
   recommendationId: string;
   verdict: FeedbackVerdict;
+  reason: FeedbackReason | null;
   note: string | null;
   createdAt: number;
 }
@@ -256,6 +265,7 @@ export function recordFeedback(
   recommendationId: string,
   verdict: FeedbackVerdict,
   note?: string,
+  reason?: FeedbackReason,
 ): RecommendationFeedback {
   getRecommendation(db, recommendationId);
 
@@ -265,12 +275,16 @@ export function recordFeedback(
 
     const result = db.raw
       .prepare(
-        "INSERT INTO recommendation_feedback (recommendation_id, verdict, note, created_at) VALUES (?, ?, ?, ?)",
+        "INSERT INTO recommendation_feedback (recommendation_id, verdict, reason, note, created_at) VALUES (?, ?, ?, ?, ?)",
       )
-      .run(recommendationId, verdict, trimmed, stamp);
+      .run(recommendationId, verdict, reason ?? null, trimmed, stamp);
 
     const status: RecommendationStatus | null =
-      verdict === "dismiss" ? "dismissed" : verdict === "watched" ? "watched" : null;
+      verdict === "dismiss" || verdict === "down"
+        ? "dismissed"
+        : verdict === "watched"
+          ? "watched"
+          : null;
 
     if (status) {
       db.raw
@@ -282,6 +296,7 @@ export function recordFeedback(
       id: Number(result.lastInsertRowid),
       recommendationId,
       verdict,
+      reason: reason ?? null,
       note: trimmed,
       createdAt: stamp,
     };

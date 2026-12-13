@@ -33,6 +33,15 @@ const statusSchema = z.enum(["wishlist", "watching", "watched", "dropped"]);
 const aspectSchema = z.enum(ASPECTS);
 const recommendationStatusSchema = z.enum(["new", "saved", "dismissed", "watched"]);
 const verdictSchema = z.enum(["up", "down", "dismiss", "watched"]);
+const feedbackReasonSchema = z.enum([
+  "too-slow",
+  "too-fast",
+  "wrong-mood",
+  "too-violent",
+  "not-my-genre",
+  "already-seen",
+  "other",
+]);
 
 const titleIdSchema = z
   .string()
@@ -420,13 +429,20 @@ export function registerTools(server: McpServer, db: Db): void {
       inputSchema: {
         recommendationId: z.string().min(3),
         verdict: verdictSchema,
+        reason: feedbackReasonSchema.optional().describe("Structured rejection reason"),
         note: z.string().max(1000).optional(),
       },
       annotations: { readOnlyHint: false, idempotentHint: false },
     },
     (args) =>
       run(() => {
-        const feedback = recordFeedback(db, args.recommendationId, args.verdict, args.note);
+        const feedback = recordFeedback(
+          db,
+          args.recommendationId,
+          args.verdict,
+          args.note,
+          args.reason,
+        );
         // The next run must move, not just the status.
         recomputeWeights(db);
         return feedback;

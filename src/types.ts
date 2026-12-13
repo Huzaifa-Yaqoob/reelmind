@@ -219,3 +219,64 @@ export interface ResolveResult {
   stillUnmatched: number;
   preview: ImportPreview;
 }
+
+export type RecommendationConfidence = "high" | "medium" | "low";
+export type RecommendationStatus = "new" | "saved" | "dismissed" | "watched";
+export type RecommendationAction = "save" | "watched" | "reject" | "dismiss";
+export type FeedbackReason =
+  | "too-slow"
+  | "too-fast"
+  | "wrong-mood"
+  | "too-violent"
+  | "not-my-genre"
+  | "already-seen"
+  | "other";
+
+export interface RecommendationSignal {
+  key: string;
+  label?: string;
+  weight?: number;
+  kind?: string;
+  detail?: string;
+  evidence?: string[];
+}
+
+export interface Recommendation {
+  id: string;
+  batchId?: string;
+  title: Title;
+  score?: number;
+  reason?: string;
+  rationale?: string;
+  signals: RecommendationSignal[];
+  status: RecommendationStatus;
+  source?: string;
+  confidence?: RecommendationConfidence;
+  feedbackCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface QueueItem {
+  title: Title;
+  score?: number;
+  confidence?: RecommendationConfidence;
+  source?: string;
+  recommendationId?: string;
+  status: string;
+  reason?: string;
+}
+
+export interface Queue {
+  items: QueueItem[];
+  nextUp?: QueueItem;
+}
+
+export interface LiveChange {
+  recommendationsChangedAt: number;
+  libraryChangedAt: number;
+  feedbackCount: number;
+  recommendationCount: number;
+  newRecommendations: number;
+  at: number;
+}

@@ -12,6 +12,11 @@ import type {
   LibraryItem,
   LibraryPage,
   ProviderStatus,
+  Queue,
+  Recommendation,
+  RecommendationAction,
+  RecommendationStatus,
+  FeedbackReason,
   ResolveResult,
   SearchResponse,
   SettingsView,
@@ -124,4 +129,34 @@ export function resolveImport(batchId: string, limit?: number): Promise<ResolveR
 
 export function commitImport(batchId: string): Promise<CommitResult> {
   return call<CommitResult>("commit_import", { batchId });
+}
+
+export function listRecommendations(status?: RecommendationStatus, limit = 100): Promise<Recommendation[]> {
+  return call<Recommendation[]>("list_recommendations", { status: status ?? null, limit });
+}
+
+export function getRecommendation(id: string): Promise<Recommendation> {
+  return call<Recommendation>("get_recommendation", { id });
+}
+
+export function actOnRecommendation(
+  id: string,
+  action: RecommendationAction,
+  reason?: FeedbackReason | null,
+  note?: string | null,
+): Promise<Recommendation> {
+  return call<Recommendation>("act_on_recommendation", {
+    id,
+    action,
+    reason: reason ?? null,
+    note: note ?? null,
+  });
+}
+
+export function getQueue(limit = 30): Promise<Queue> {
+  return call<Queue>("get_queue", { limit });
+}
+
+export function getRelatedTitles(titleId: string, limit = 6): Promise<Title[]> {
+  return call<Title[]>("get_related_titles", { titleId, limit });
 }

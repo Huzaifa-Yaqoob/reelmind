@@ -104,6 +104,12 @@ recommendations/similar and AniList recommendations, scored by learned aspect an
 with every candidate carrying a score, confidence, source and at least three signals. Rejecting a
 pick recomputes the weights and measurably lowers the next round.
 
+The app's **Inbox** reads the same tables and refreshes live: the Rust side polls a cheap database
+fingerprint and emits an event when the MCP server writes, so new picks appear with a toast instead
+of a restart. The **Watchlist queue** orders the agent's picks by engine score and then your own
+wishlist, with a next-up card. Rejections in the app store a structured reason (`too-slow`,
+`too-violent`, `not-my-genre`, and so on) that the engine turns into a targeted weight adjustment.
+
 ## Agent skill
 
 `skills/reelmind` is the judgment layer: a portable `SKILL.md` plus five references that tell any
