@@ -50,3 +50,11 @@ pnpm build                      # tsc --noEmit + vite build
 cd src-tauri && cargo test      # unit tests: schema, store round-trip, provider mapping, dedupe
 cd src-tauri && cargo clippy --all-targets -- -D warnings
 ```
+
+Live smoke test against the real providers (network + a TMDB key). It proves one normalized
+`Title` covers a film, a series and an anime, and that all three land in the same table:
+
+```bash
+cd src-tauri
+REELMIND_TMDB_KEY=... cargo test --test live_providers -- --ignored --nocapture
+```

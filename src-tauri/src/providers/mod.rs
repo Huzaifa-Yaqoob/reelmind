@@ -204,8 +204,9 @@ impl Providers {
         let want_anime = !matches!(kind, Some(TitleKind::Movie | TitleKind::Tv));
 
         let flavor = if tmdb_key.is_some() { "full" } else { "anime-only" };
+        // The leading version invalidates merged results written by an older filter rule.
         let cache_key = format!(
-            "{}|{}|{}",
+            "v2|{}|{}|{}",
             query.to_lowercase(),
             kind.map(|k| k.as_str()).unwrap_or("all"),
             flavor
@@ -249,14 +250,24 @@ impl Providers {
         let mut groups: Vec<(&'static str, Vec<Title>)> = Vec::new();
 
         match tmdb_result {
-            Ok(titles) if !titles.is_empty() => groups.push(("tmdb", titles)),
-            Ok(_) => {}
+            Ok(mut titles) => {
+                // TMDB answers a multi-search with both films and series, so the filter has to
+                // be applied to the rows, not only to the choice of provider.
+                keep_only(&mut titles, kind);
+                if !titles.is_empty() {
+                    groups.push(("tmdb", titles));
+                }
+            }
             Err(error) => warnings.push(error.to_string()),
         }
 
         match anilist_result {
-            Ok(titles) if !titles.is_empty() => groups.push(("anilist", titles)),
-            Ok(_) => {}
+            Ok(mut titles) => {
+                keep_only(&mut titles, kind);
+                if !titles.is_empty() {
+                    groups.push(("anilist", titles));
+                }
+            }
             Err(error) => warnings.push(error.to_string()),
         }
 
@@ -284,12 +295,12 @@ impl Providers {
         let (provider, kind, external_id) = Title::split_id(id)
             .ok_or_else(|| AppError::msg(format!("'{id}' is not a title ReelMind recognises.")))?;
 
-        let (stored, updated_at) = {
+        let (stored, enriched_at) = {
             let conn = self.db.connect()?;
-            (store::load(&conn, id)?, store::updated_at(&conn, id)?)
+            (store::load(&conn, id)?, store::enriched_at(&conn, id)?)
         };
 
-        let is_fresh = updated_at
+        let is_fresh = enriched_at
             .map(|stamp| now() - stamp < DETAIL_TTL_SECONDS)
             .unwrap_or(false);
         if is_fresh {
@@ -324,6 +335,7 @@ impl Providers {
 
                 if let Ok(conn) = self.db.connect() {
                     store::upsert_many(&conn, std::slice::from_ref(&title))?;
+                    store::mark_enriched(&conn, &title.id)?;
                 }
                 Ok(title)
             }
@@ -335,9 +347,16 @@ impl Providers {
     }
 }
 
+/// TMDB answers a multi-search with films and series at once, so a kind filter has to be
+/// applied to the rows rather than only to the choice of provider.
+fn keep_only(titles: &mut Vec<Title>, kind: Option<TitleKind>) {
+    if let Some(wanted) = kind {
+        titles.retain(|title| title.kind == wanted);
+    }
+}
+
 /// Merge provider results into one ranked list, with conservative cross-provider dedupe.
-pub fn merge(groups: Vec<(&'static str, Vec<Title>)>) -> Vec<Title> {
-    struct Ranked {
+pub fn merge(groups: Vec<(&'static str, Vec<Title>)>) -> Vec<Title> {    struct Ranked {
         score: f64,
         title: Title,
     }
@@ -505,6 +524,22 @@ mod tests {
         let second = title("tmdb:movie:2", TitleKind::Movie, "Dune", 2021, 20.0);
         let merged = merge(vec![("tmdb", vec![first, second])]);
         assert_eq!(merged.len(), 2);
+    }
+
+    #[test]
+    fn kind_filter_drops_rows_from_the_wrong_kind() {
+        let mut rows = vec![
+            title("tmdb:movie:1", TitleKind::Movie, "Dune", 2021, 10.0),
+            title("tmdb:tv:2", TitleKind::Tv, "Dune: Prophecy", 2024, 9.0),
+            title("anilist:anime:3", TitleKind::Anime, "Dune", 1984, 8.0),
+        ];
+
+        keep_only(&mut rows, Some(TitleKind::Movie));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].kind, TitleKind::Movie);
+
+        keep_only(&mut rows, None);
+        assert_eq!(rows.len(), 1, "no filter must not remove anything");
     }
 
     #[test]

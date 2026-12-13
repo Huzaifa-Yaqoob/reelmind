@@ -7,7 +7,13 @@ use crate::error::AppError;
 
 /// Applied in order, exactly once, recorded in `schema_version`.
 /// Never edit an applied migration; add the next numbered file instead.
-const MIGRATIONS: &[(&str, &str)] = &[("0001_init", include_str!("../migrations/0001_init.sql"))];
+const MIGRATIONS: &[(&str, &str)] = &[
+    ("0001_init", include_str!("../migrations/0001_init.sql")),
+    (
+        "0002_enriched_at",
+        include_str!("../migrations/0002_enriched_at.sql"),
+    ),
+];
 
 #[derive(Debug, Clone)]
 pub struct Db {
@@ -116,7 +122,7 @@ mod tests {
 
         // Second run must not re-apply or fail.
         db.initialize().expect("second run should be a no-op");
-        assert_eq!(db.schema_version().expect("schema version"), 1);
+        assert_eq!(db.schema_version().expect("schema version"), 2);
 
         let conn = db.connect().expect("connect");
         let tables: i64 = conn

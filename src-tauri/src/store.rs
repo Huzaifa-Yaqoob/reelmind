@@ -164,6 +164,25 @@ pub fn updated_at(conn: &Connection, id: &str) -> Result<Option<i64>, AppError> 
     Ok(stamp)
 }
 
+/// When the detail record was last fetched. `None` means only a search summary is stored.
+pub fn enriched_at(conn: &Connection, id: &str) -> Result<Option<i64>, AppError> {
+    let stamp = conn
+        .query_row("SELECT enriched_at FROM titles WHERE id = ?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()?
+        .flatten();
+    Ok(stamp)
+}
+
+pub fn mark_enriched(conn: &Connection, id: &str) -> Result<(), AppError> {
+    conn.execute(
+        "UPDATE titles SET enriched_at = ?2 WHERE id = ?1",
+        rusqlite::params![id, now()],
+    )?;
+    Ok(())
+}
+
 pub fn count(conn: &Connection) -> Result<i64, AppError> {
     let total = conn.query_row("SELECT COUNT(*) FROM titles", [], |row| row.get(0))?;
     Ok(total)
@@ -204,6 +223,24 @@ mod tests {
         assert_eq!(loaded.kind, TitleKind::Movie);
         assert_eq!(loaded.genres, vec!["Drama".to_string()]);
         assert_eq!(loaded.external_ids.tmdb.as_deref(), Some("42"));
+    }
+
+    #[test]
+    fn enrichment_is_tracked_separately_from_a_search_summary() {
+        let db = test_db("enrich");
+        let conn = db.connect().expect("connect");
+        upsert_many(&conn, &[sample("tmdb:movie:42", TitleKind::Movie)]).expect("upsert");
+
+        assert_eq!(
+            enriched_at(&conn, "tmdb:movie:42").expect("read"),
+            None,
+            "a search row must not look like a fetched detail"
+        );
+
+        mark_enriched(&conn, "tmdb:movie:42").expect("mark");
+        assert!(enriched_at(&conn, "tmdb:movie:42")
+            .expect("read")
+            .is_some());
     }
 
     #[test]
