@@ -55,6 +55,8 @@ const ANILIST_FIELDS = `
   coverImage { extraLarge large }
   bannerImage
   popularity
+  studios { edges { isMain node { name } } }
+  tags { name rank isMediaSpoiler }
 `;
 
 export interface SearchResult {
@@ -83,6 +85,22 @@ interface TmdbGenre {
   id: number;
 }
 
+interface TmdbNamed {
+  name: string;
+}
+
+interface TmdbMovieKeywords {
+  keywords?: TmdbNamed[];
+}
+
+interface TmdbTvKeywords {
+  results?: TmdbNamed[];
+}
+
+interface TmdbCredits {
+  crew?: Array<{ name: string; job?: string }>;
+}
+
 interface TmdbExternalIds {
   imdb_id?: string | null;
 }
@@ -98,6 +116,9 @@ interface TmdbMovieDetail {
   popularity?: number | null;
   runtime?: number | null;
   genres?: TmdbGenre[] | null;
+  production_companies?: TmdbNamed[] | null;
+  keywords?: TmdbMovieKeywords | null;
+  credits?: TmdbCredits | null;
   imdb_id?: string | null;
   external_ids?: TmdbExternalIds | null;
 }
@@ -115,6 +136,9 @@ interface TmdbTvDetail {
   number_of_seasons?: number | null;
   episode_run_time?: number[] | null;
   genres?: TmdbGenre[] | null;
+  production_companies?: TmdbNamed[] | null;
+  keywords?: TmdbTvKeywords | null;
+  created_by?: TmdbNamed[] | null;
   external_ids?: TmdbExternalIds | null;
 }
 
@@ -131,6 +155,8 @@ interface AniListMedia {
   coverImage?: { extraLarge?: string | null; large?: string | null } | null;
   bannerImage?: string | null;
   popularity?: number | null;
+  studios?: { edges?: Array<{ isMain?: boolean; node?: { name?: string } }> } | null;
+  tags?: Array<{ name?: string; rank?: number | null; isMediaSpoiler?: boolean | null }> | null;
 }
 
 export function tmdbKey(db: Db): string | null {
@@ -337,6 +363,20 @@ function mapTmdbMovie(item: TmdbMovieDetail): Title {
     externalIds: { tmdb: String(item.id) },
   };
 
+  title.studios = (item.production_companies ?? [])
+    .map((company) => company.name)
+    .filter(Boolean)
+    .slice(0, 3);
+  title.keywords = (item.keywords?.keywords ?? [])
+    .map((keyword) => keyword.name.toLowerCase())
+    .filter(Boolean)
+    .slice(0, 12);
+  title.people = (item.credits?.crew ?? [])
+    .filter((member) => member.job === "Director")
+    .map((member) => member.name)
+    .filter(Boolean)
+    .slice(0, 3);
+
   const original = nonEmpty(item.original_title);
   if (original) title.originalTitle = original;
   const year = yearFrom(item.release_date);
@@ -370,6 +410,19 @@ function mapTmdbTv(item: TmdbTvDetail): Title {
     source: "tmdb",
     externalIds: { tmdb: String(item.id) },
   };
+
+  title.studios = (item.production_companies ?? [])
+    .map((company) => company.name)
+    .filter(Boolean)
+    .slice(0, 3);
+  title.keywords = (item.keywords?.results ?? [])
+    .map((keyword) => keyword.name.toLowerCase())
+    .filter(Boolean)
+    .slice(0, 12);
+  title.people = (item.created_by ?? [])
+    .map((creator) => creator.name)
+    .filter(Boolean)
+    .slice(0, 3);
 
   const original = nonEmpty(item.original_name);
   if (original) title.originalTitle = original;
@@ -453,6 +506,17 @@ function mapAniList(item: AniListMedia): Title {
     externalIds: { anilist: String(item.id), ...(item.idMal ? { mal: String(item.idMal) } : {}) },
   };
 
+  title.studios = (item.studios?.edges ?? [])
+    .filter((edge) => edge.isMain)
+    .map((edge) => edge.node?.name)
+    .filter((value): value is string => Boolean(value))
+    .slice(0, 3);
+  title.keywords = (item.tags ?? [])
+    .filter((tag) => (tag.rank ?? 0) >= 60 && !tag.isMediaSpoiler)
+    .map((tag) => tag.name?.toLowerCase())
+    .filter((value): value is string => Boolean(value))
+    .slice(0, 12);
+
   if (native ?? romaji) title.originalTitle = native ?? romaji;
   const year = item.seasonYear ?? item.startDate?.year ?? undefined;
   if (year) title.year = year;
@@ -497,7 +561,7 @@ export async function detailTmdb(db: Db, kind: TitleKind, externalId: string): P
   if (kind === "movie") {
     const body = (await tmdbGet(db, `/movie/${encodeURIComponent(externalId)}`, {
       language: "en-US",
-      append_to_response: "external_ids",
+      append_to_response: "external_ids,keywords,credits",
     })) as TmdbMovieDetail;
     return mapTmdbMovie(body);
   }
@@ -505,7 +569,7 @@ export async function detailTmdb(db: Db, kind: TitleKind, externalId: string): P
   if (kind === "tv") {
     const body = (await tmdbGet(db, `/tv/${encodeURIComponent(externalId)}`, {
       language: "en-US",
-      append_to_response: "external_ids",
+      append_to_response: "external_ids,keywords,credits",
     })) as TmdbTvDetail;
     return mapTmdbTv(body);
   }
@@ -602,9 +666,10 @@ export function upsertTitles(db: Db, titles: Title[]): void {
   withWrite(db, () => {
     const insertTitle = db.raw.prepare(
       `INSERT INTO titles (
-         id, kind, title, original_title, year, synopsis, genres, runtime_minutes,
-         episode_count, season_count, poster_url, backdrop_url, popularity, source, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         id, kind, title, original_title, year, synopsis, genres, studios, keywords, people,
+         runtime_minutes, episode_count, season_count, poster_url, backdrop_url, popularity,
+         source, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
          kind = excluded.kind,
          title = excluded.title,
@@ -612,6 +677,9 @@ export function upsertTitles(db: Db, titles: Title[]): void {
          year = coalesce(excluded.year, titles.year),
          synopsis = coalesce(excluded.synopsis, titles.synopsis),
          genres = CASE WHEN excluded.genres = '[]' THEN titles.genres ELSE excluded.genres END,
+         studios = CASE WHEN excluded.studios = '[]' THEN titles.studios ELSE excluded.studios END,
+         keywords = CASE WHEN excluded.keywords = '[]' THEN titles.keywords ELSE excluded.keywords END,
+         people = CASE WHEN excluded.people = '[]' THEN titles.people ELSE excluded.people END,
          runtime_minutes = coalesce(excluded.runtime_minutes, titles.runtime_minutes),
          episode_count = coalesce(excluded.episode_count, titles.episode_count),
          season_count = coalesce(excluded.season_count, titles.season_count),
@@ -637,6 +705,9 @@ export function upsertTitles(db: Db, titles: Title[]): void {
         title.year ?? null,
         title.synopsis ?? null,
         JSON.stringify(title.genres),
+        JSON.stringify(title.studios ?? []),
+        JSON.stringify(title.keywords ?? []),
+        JSON.stringify(title.people ?? []),
         title.runtimeMinutes ?? null,
         title.episodeCount ?? null,
         title.seasonCount ?? null,
@@ -779,11 +850,121 @@ function markEnriched(db: Db, titleId: string): void {
   });
 }
 
+export interface ProviderRecommendations {
+  source: string;
+  titles: Title[];
+  warnings: string[];
+}
+
+async function tmdbRecommendations(
+  db: Db,
+  kind: TitleKind,
+  externalId: string,
+): Promise<ProviderRecommendations> {
+  if (!tmdbKey(db)) {
+    return {
+      source: "tmdb_recommendations",
+      titles: [],
+      warnings: ["TMDB is not configured, so provider expansion was skipped."],
+    };
+  }
+
+  const pathKind = kind === "movie" ? "movie" : "tv";
+  const base = `/${pathKind}/${encodeURIComponent(externalId)}`;
+  const warnings: string[] = [];
+  const found: Title[] = [];
+
+  for (const [endpoint, source] of [
+    [`${base}/recommendations`, "tmdb_recommendations"],
+    [`${base}/similar`, "tmdb_similar"],
+  ] as const) {
+    try {
+      const body = (await tmdbGet(db, endpoint, {
+        language: "en-US",
+        page: "1",
+      })) as { results?: TmdbMultiItem[] };
+
+      for (const item of body.results ?? []) {
+        const mapped = mapTmdbSearchItem({ ...item, media_type: pathKind });
+        if (mapped) {
+          mapped.source = source;
+          found.push(mapped);
+        }
+      }
+    } catch (error) {
+      warnings.push(`${endpoint} failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  return {
+    source: "tmdb_recommendations",
+    titles: found,
+    warnings,
+  };
+}
+
+async function anilistRecommendations(
+  externalId: string | undefined,
+): Promise<ProviderRecommendations> {
+  const id = Number(externalId);
+  if (!Number.isInteger(id) || id <= 0) {
+    return {
+      source: "anilist_recommendations",
+      titles: [],
+      warnings: ["This anime has no AniList id, so provider expansion was skipped."],
+    };
+  }
+
+  const data = (await anilistPost(
+    `query ($id: Int!) {
+       Media(id: $id, type: ANIME) {
+         recommendations(sort: RATING_DESC, perPage: 12) {
+           nodes { mediaRecommendation { ${ANILIST_FIELDS} } }
+         }
+       }
+     }`,
+    { id },
+  )) as { Media?: { recommendations?: { nodes?: Array<{ mediaRecommendation?: AniListMedia | null }> } } };
+
+  const titles = (data.Media?.recommendations?.nodes ?? [])
+    .map((node) => node.mediaRecommendation)
+    .filter((media): media is AniListMedia => Boolean(media))
+    .map(mapAniList);
+
+  return {
+    source: "anilist_recommendations",
+    titles,
+    warnings: [],
+  };
+}
+
+/** Provider-side expansion for one seed title. Failures are warnings, never fatal. */
+export async function recommendationsFor(db: Db, title: Title): Promise<ProviderRecommendations> {
+  let result: ProviderRecommendations;
+  try {
+    if (title.kind === "anime") {
+      result = await anilistRecommendations(title.externalIds.anilist);
+    } else {
+      const externalId = title.externalIds.tmdb ?? title.id.split(":").slice(2).join(":");
+      result = await tmdbRecommendations(db, title.kind, externalId);
+    }
+  } catch (error) {
+    return {
+      source: title.kind === "anime" ? "anilist_recommendations" : "tmdb_recommendations",
+      titles: [],
+      warnings: [error instanceof Error ? error.message : String(error)],
+    };
+  }
+
+  if (result.titles.length) upsertTitles(db, result.titles);
+  return result;
+}
+
 export function storedTitle(db: Db, titleId: string): Title | null {
   const row = db.raw
     .prepare(
-      `SELECT id, kind, title, original_title, year, synopsis, genres, runtime_minutes,
-              episode_count, season_count, poster_url, backdrop_url, popularity, source
+      `SELECT id, kind, title, original_title, year, synopsis, genres, studios, keywords, people,
+              runtime_minutes, episode_count, season_count, poster_url, backdrop_url, popularity, source
        FROM titles WHERE id = ?`,
     )
     .get(titleId) as Record<string, unknown> | undefined;
@@ -815,6 +996,12 @@ export function storedTitle(db: Db, titleId: string): Title | null {
     externalIds,
   };
 
+  const studios: unknown = JSON.parse(String(row.studios ?? "[]"));
+  const keywords: unknown = JSON.parse(String(row.keywords ?? "[]"));
+  const people: unknown = JSON.parse(String(row.people ?? "[]"));
+  title.studios = Array.isArray(studios) ? (studios as string[]) : [];
+  title.keywords = Array.isArray(keywords) ? (keywords as string[]) : [];
+  title.people = Array.isArray(people) ? (people as string[]) : [];
   if (row.original_title != null) title.originalTitle = String(row.original_title);
   if (row.year != null) title.year = Number(row.year);
   if (row.synopsis != null) title.synopsis = String(row.synopsis);

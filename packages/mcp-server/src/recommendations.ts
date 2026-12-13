@@ -8,10 +8,16 @@ import { loadTitle, requireTitle, type Title } from "./model.js";
 export type RecommendationStatus = "new" | "saved" | "dismissed" | "watched";
 export type FeedbackVerdict = "up" | "down" | "dismiss" | "watched";
 
+export type Confidence = "high" | "medium" | "low";
+
 export interface Signal {
   key: string;
   label?: string;
   weight?: number;
+  /** aspect | genre | keyword | studio | person | era | format | preference | novelty | penalty */
+  kind?: string;
+  detail?: string;
+  evidence?: string[];
 }
 
 export interface Recommendation {
@@ -23,6 +29,9 @@ export interface Recommendation {
   reason: string | null;
   signals: Signal[];
   status: RecommendationStatus;
+  source: string | null;
+  confidence: Confidence | null;
+  rationale: string | null;
   createdAt: number;
   updatedAt: number;
   feedbackCount: number;
@@ -36,6 +45,9 @@ export interface SaveRecommendationInput {
   reason?: string;
   signals?: Signal[];
   status?: RecommendationStatus;
+  source?: string;
+  confidence?: Confidence;
+  rationale?: string;
 }
 
 export interface RecommendationFeedback {
@@ -68,6 +80,16 @@ function cleanSignals(values: Signal[] | undefined): Signal[] {
       key: signal.key.trim(),
       ...(signal.label?.trim() ? { label: signal.label.trim() } : {}),
       ...(signal.weight != null ? { weight: signal.weight } : {}),
+      ...(signal.kind?.trim() ? { kind: signal.kind.trim() } : {}),
+      ...(signal.detail?.trim() ? { detail: signal.detail.trim().slice(0, 300) } : {}),
+      ...(signal.evidence?.length
+        ? {
+            evidence: signal.evidence
+              .map((line) => line.trim())
+              .filter(Boolean)
+              .slice(0, 4),
+          }
+        : {}),
     };
   });
 }
@@ -93,6 +115,9 @@ function mapRow(row: Record<string, unknown>, feedbackCount = 0): Recommendation
     reason: row.reason == null ? null : String(row.reason),
     signals: parseSignals(row.signals),
     status: String(row.status) as RecommendationStatus,
+    source: row.source == null ? null : String(row.source),
+    confidence: row.confidence == null ? null : (String(row.confidence) as Confidence),
+    rationale: row.rationale == null ? null : String(row.rationale),
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
     feedbackCount,
@@ -118,24 +143,28 @@ export function saveRecommendation(db: Db, input: SaveRecommendationInput): Reco
   const status = input.status ?? "new";
   const reason = input.reason?.trim() || null;
   const batchId = input.batchId?.trim() || null;
+  const source = input.source?.trim() || null;
+  const rationale = input.rationale?.trim() || null;
+  const confidence = input.confidence ?? null;
 
   return withWrite(db, () => {
-    const existing = db.raw
-      .prepare("SELECT status FROM recommendations WHERE id = ?")
-      .get(id) as Record<string, unknown> | undefined;
     const stamp = now();
 
     db.raw
       .prepare(
-        `INSERT INTO recommendations (id, batch_id, title_id, score, reason, signals, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO recommendations (id, batch_id, title_id, score, reason, signals, status,
+           source, confidence, rationale, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
-           batch_id = excluded.batch_id,
+           batch_id = coalesce(excluded.batch_id, recommendations.batch_id),
            title_id = excluded.title_id,
-           score = excluded.score,
-           reason = excluded.reason,
-           signals = excluded.signals,
+           score = coalesce(excluded.score, recommendations.score),
+           reason = coalesce(excluded.reason, recommendations.reason),
+           signals = CASE WHEN ? IS NULL THEN recommendations.signals ELSE excluded.signals END,
            status = CASE WHEN ? IS NULL THEN recommendations.status ELSE excluded.status END,
+           source = coalesce(excluded.source, recommendations.source),
+           confidence = coalesce(excluded.confidence, recommendations.confidence),
+           rationale = coalesce(excluded.rationale, recommendations.rationale),
            updated_at = excluded.updated_at`,
       )
       .run(
@@ -146,8 +175,12 @@ export function saveRecommendation(db: Db, input: SaveRecommendationInput): Reco
         reason,
         JSON.stringify(signals),
         status,
+        source,
+        confidence,
+        rationale,
         stamp,
         stamp,
+        input.signals ? 1 : null,
         input.status ?? null,
       );
 
@@ -162,8 +195,6 @@ export function saveRecommendation(db: Db, input: SaveRecommendationInput): Reco
     return {
       ...mapRow(row, feedbackCount(db, id)),
       title: loadTitle(db, String(row.title_id)),
-      status: String(row.status) as RecommendationStatus,
-      createdAt: existing ? Number(row.created_at) : Number(row.created_at),
     };
   });
 }

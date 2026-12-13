@@ -59,7 +59,7 @@ function payload(result) {
 const tools = await client.listTools();
 console.log("tools:", tools.tools.length);
 console.log(tools.tools.map((tool) => tool.name).join(", "));
-if (tools.tools.length !== 18) throw new Error(`expected 18 tools, got ${tools.tools.length}`);
+if (tools.tools.length !== 22) throw new Error(`expected 22 tools, got ${tools.tools.length}`);
 
 const add = payload(
   await client.callTool({

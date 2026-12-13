@@ -68,8 +68,8 @@ not invented: import the title, leave the rating for the interview.
 
 ### Recommend
 
-Build a pool with `build_candidate_pool`, rank by the person's stored aspects, genres, vibes and
-global preferences, and return 3–5 picks. Each pick needs the format in
+Call `generate_recommendations`; it hard-excludes the shelf and returns 20 deterministic,
+explainable candidates. Return 3–5 picks from the top of that run. Each pick needs the format in
 `references/recommendation.md`: a one-paragraph why, 2–4 evidence lines quoting their own notes,
 a confidence level, and the one thing most likely to make it a miss. Save the good ones with
 `save_recommendation`.

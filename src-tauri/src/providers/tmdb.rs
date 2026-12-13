@@ -111,7 +111,10 @@ pub async fn detail(
                 &path,
                 vec![
                     ("language".into(), "en-US".into()),
-                    ("append_to_response".into(), "external_ids".into()),
+                    (
+                        "append_to_response".into(),
+                        "external_ids,keywords,credits".into(),
+                    ),
                 ],
             )
             .await?;
@@ -163,6 +166,35 @@ struct Genre {
 }
 
 #[derive(Deserialize)]
+struct Named {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct MovieKeywords {
+    #[serde(default)]
+    keywords: Vec<Named>,
+}
+
+#[derive(Deserialize)]
+struct TvKeywords {
+    #[serde(default)]
+    results: Vec<Named>,
+}
+
+#[derive(Deserialize)]
+struct Credits {
+    #[serde(default)]
+    crew: Vec<CrewMember>,
+}
+
+#[derive(Deserialize)]
+struct CrewMember {
+    name: String,
+    job: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct MovieDetailResponse {
     id: i64,
     title: Option<String>,
@@ -175,6 +207,10 @@ struct MovieDetailResponse {
     runtime: Option<i32>,
     #[serde(default)]
     genres: Vec<Genre>,
+    #[serde(default)]
+    production_companies: Vec<Named>,
+    keywords: Option<MovieKeywords>,
+    credits: Option<Credits>,
     imdb_id: Option<String>,
     external_ids: Option<ExternalIdsBody>,
 }
@@ -197,6 +233,11 @@ struct TvDetailResponse {
     episode_run_time: Vec<i32>,
     #[serde(default)]
     genres: Vec<Genre>,
+    #[serde(default)]
+    production_companies: Vec<Named>,
+    keywords: Option<TvKeywords>,
+    #[serde(default)]
+    created_by: Vec<Named>,
     external_ids: Option<ExternalIdsBody>,
 }
 
@@ -291,6 +332,29 @@ fn parse_movie(body: &str) -> Result<Title, String> {
         .filter_map(|genre| genre_name(genre.id))
         .map(str::to_string)
         .collect();
+    title.studios = parsed
+        .production_companies
+        .into_iter()
+        .map(|company| company.name)
+        .take(3)
+        .collect();
+    title.keywords = parsed
+        .keywords
+        .map(|body| body.keywords)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|keyword| keyword.name.to_lowercase())
+        .take(12)
+        .collect();
+    title.people = parsed
+        .credits
+        .map(|credits| credits.crew)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|member| member.job.as_deref() == Some("Director"))
+        .map(|member| member.name)
+        .take(3)
+        .collect();
     title.external_ids = ExternalIds {
         tmdb: Some(parsed.id.to_string()),
         imdb: parsed
@@ -334,6 +398,26 @@ fn parse_tv(body: &str) -> Result<Title, String> {
         .into_iter()
         .filter_map(|genre| genre_name(genre.id))
         .map(str::to_string)
+        .collect();
+    title.studios = parsed
+        .production_companies
+        .into_iter()
+        .map(|company| company.name)
+        .take(3)
+        .collect();
+    title.keywords = parsed
+        .keywords
+        .map(|body| body.results)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|keyword| keyword.name.to_lowercase())
+        .take(12)
+        .collect();
+    title.people = parsed
+        .created_by
+        .into_iter()
+        .map(|creator| creator.name)
+        .take(3)
         .collect();
     title.external_ids = ExternalIds {
         tmdb: Some(parsed.id.to_string()),

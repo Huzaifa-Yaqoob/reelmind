@@ -104,6 +104,33 @@ describe("recommendations", () => {
     expect(updated.feedbackCount).toBe(1);
   });
 
+  it("partial updates preserve engine provenance and signals", () => {
+    const conn = fresh();
+    const created = saveRecommendation(conn, {
+      batchId: "run_1",
+      titleId: "tmdb:movie:438631",
+      score: 0.81,
+      reason: "Engine reason.",
+      signals: [{ key: "aspect:tone", kind: "aspect", label: "Tone", weight: 0.7 }],
+      source: "affinity",
+      confidence: "high",
+    });
+
+    const updated = saveRecommendation(conn, {
+      id: created.id,
+      titleId: "tmdb:movie:438631",
+      batchId: "run_1",
+      rationale: "The agent's explanation.",
+    });
+
+    expect(updated.rationale).toBe("The agent's explanation.");
+    expect(updated.score).toBe(0.81);
+    expect(updated.reason).toBe("Engine reason.");
+    expect(updated.signals).toEqual(created.signals);
+    expect(updated.source).toBe("affinity");
+    expect(updated.confidence).toBe("high");
+  });
+
   it("rejects an empty signal key", () => {
     const conn = fresh();
     expect(() =>

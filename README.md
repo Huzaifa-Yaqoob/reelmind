@@ -86,7 +86,7 @@ binary.
 
 ```bash
 pnpm mcp:build                                  # dist/index.js
-pnpm mcp:test                                   # 31 tests against the app's migrations
+pnpm mcp:test                                   # 38 tests against the app's migrations
 pnpm --filter @reelmind/mcp-server build:binary # dist/reelmind-mcp
 node packages/mcp-server/dist/index.js --print-config
 ```
@@ -98,6 +98,11 @@ checkout and the app database. The full tool reference, envelopes and invariants
 The server never migrates the database: the app owns the schema, and the server checks
 `schema_version` and stops with a clear message when the app needs to be opened once after an
 upgrade.
+
+The recommendation engine is local, deterministic and inspectable: unseen candidates plus TMDB
+recommendations/similar and AniList recommendations, scored by learned aspect and feature weights,
+with every candidate carrying a score, confidence, source and at least three signals. Rejecting a
+pick recomputes the weights and measurably lowers the next round.
 
 ## Agent skill
 

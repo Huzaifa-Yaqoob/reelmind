@@ -17,9 +17,10 @@ pub fn upsert_many(conn: &Connection, titles: &[Title]) -> Result<(), AppError> 
     {
         let mut stmt = tx.prepare(
             "INSERT INTO titles (
-                 id, kind, title, original_title, year, synopsis, genres, runtime_minutes,
-                 episode_count, season_count, poster_url, backdrop_url, popularity, source, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+                 id, kind, title, original_title, year, synopsis, genres, studios, keywords, people,
+                 runtime_minutes, episode_count, season_count, poster_url, backdrop_url, popularity,
+                 source, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
              ON CONFLICT (id) DO UPDATE SET
                  kind = excluded.kind,
                  title = excluded.title,
@@ -27,6 +28,9 @@ pub fn upsert_many(conn: &Connection, titles: &[Title]) -> Result<(), AppError> 
                  year = coalesce(excluded.year, titles.year),
                  synopsis = coalesce(excluded.synopsis, titles.synopsis),
                  genres = CASE WHEN excluded.genres = '[]' THEN titles.genres ELSE excluded.genres END,
+                 studios = CASE WHEN excluded.studios = '[]' THEN titles.studios ELSE excluded.studios END,
+                 keywords = CASE WHEN excluded.keywords = '[]' THEN titles.keywords ELSE excluded.keywords END,
+                 people = CASE WHEN excluded.people = '[]' THEN titles.people ELSE excluded.people END,
                  runtime_minutes = coalesce(excluded.runtime_minutes, titles.runtime_minutes),
                  episode_count = coalesce(excluded.episode_count, titles.episode_count),
                  season_count = coalesce(excluded.season_count, titles.season_count),
@@ -46,6 +50,9 @@ pub fn upsert_many(conn: &Connection, titles: &[Title]) -> Result<(), AppError> 
                 title.year,
                 title.synopsis,
                 serde_json::to_string(&title.genres).unwrap_or_else(|_| "[]".to_string()),
+                serde_json::to_string(&title.studios).unwrap_or_else(|_| "[]".to_string()),
+                serde_json::to_string(&title.keywords).unwrap_or_else(|_| "[]".to_string()),
+                serde_json::to_string(&title.people).unwrap_or_else(|_| "[]".to_string()),
                 title.runtime_minutes,
                 title.episode_count,
                 title.season_count,
@@ -77,14 +84,21 @@ pub fn upsert_many(conn: &Connection, titles: &[Title]) -> Result<(), AppError> 
 
 pub fn load(conn: &Connection, id: &str) -> Result<Option<Title>, AppError> {
     let mut genres_json = String::from("[]");
+    let mut studios_json = String::from("[]");
+    let mut keywords_json = String::from("[]");
+    let mut people_json = String::from("[]");
     let found = conn
         .query_row(
-            "SELECT id, kind, title, original_title, year, synopsis, genres, runtime_minutes,
-                    episode_count, season_count, poster_url, backdrop_url, popularity, source
+            "SELECT id, kind, title, original_title, year, synopsis, genres, studios, keywords,
+                    people, runtime_minutes, episode_count, season_count, poster_url, backdrop_url,
+                    popularity, source
              FROM titles WHERE id = ?1",
             [id],
             |row| {
                 genres_json = row.get(6)?;
+                studios_json = row.get(7)?;
+                keywords_json = row.get(8)?;
+                people_json = row.get(9)?;
                 let kind_raw: String = row.get(1)?;
                 let kind = TitleKind::parse(&kind_raw).ok_or_else(|| {
                     rusqlite::Error::InvalidColumnType(
@@ -101,13 +115,16 @@ pub fn load(conn: &Connection, id: &str) -> Result<Option<Title>, AppError> {
                     year: row.get(4)?,
                     synopsis: row.get(5)?,
                     genres: Vec::new(),
-                    runtime_minutes: row.get(7)?,
-                    episode_count: row.get(8)?,
-                    season_count: row.get(9)?,
-                    poster_url: row.get(10)?,
-                    backdrop_url: row.get(11)?,
-                    popularity: row.get(12)?,
-                    source: row.get(13)?,
+                    studios: Vec::new(),
+                    keywords: Vec::new(),
+                    people: Vec::new(),
+                    runtime_minutes: row.get(10)?,
+                    episode_count: row.get(11)?,
+                    season_count: row.get(12)?,
+                    poster_url: row.get(13)?,
+                    backdrop_url: row.get(14)?,
+                    popularity: row.get(15)?,
+                    source: row.get(16)?,
                     external_ids: ExternalIds::default(),
                 })
             },
@@ -119,6 +136,9 @@ pub fn load(conn: &Connection, id: &str) -> Result<Option<Title>, AppError> {
     };
 
     title.genres = serde_json::from_str(&genres_json).unwrap_or_default();
+    title.studios = serde_json::from_str(&studios_json).unwrap_or_default();
+    title.keywords = serde_json::from_str(&keywords_json).unwrap_or_default();
+    title.people = serde_json::from_str(&people_json).unwrap_or_default();
     title.external_ids = ids_for(conn, id)?;
     Ok(Some(title))
 }

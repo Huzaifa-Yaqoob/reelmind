@@ -23,6 +23,8 @@ const MEDIA_FIELDS: &str = r#"
     coverImage { extraLarge large }
     bannerImage
     popularity
+    studios { edges { isMain node { name } } }
+    tags { name rank isMediaSpoiler }
 "#;
 
 fn search_query() -> String {
@@ -152,6 +154,35 @@ struct Media {
     #[serde(rename = "bannerImage")]
     banner_image: Option<String>,
     popularity: Option<i64>,
+    studios: Option<Studios>,
+    #[serde(default)]
+    tags: Vec<Tag>,
+}
+
+#[derive(Deserialize)]
+struct Studios {
+    #[serde(default)]
+    edges: Vec<StudioEdge>,
+}
+
+#[derive(Deserialize)]
+struct StudioEdge {
+    #[serde(rename = "isMain", default)]
+    is_main: bool,
+    node: StudioNode,
+}
+
+#[derive(Deserialize)]
+struct StudioNode {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct Tag {
+    name: String,
+    rank: Option<i32>,
+    #[serde(rename = "isMediaSpoiler", default)]
+    is_media_spoiler: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -243,6 +274,26 @@ fn map_media(media: &Media) -> Title {
         .filter(|url| !url.is_empty());
     title.backdrop_url = media.banner_image.clone().filter(|url| !url.is_empty());
     title.popularity = media.popularity.unwrap_or(0) as f64;
+    title.studios = media
+        .studios
+        .as_ref()
+        .map(|studios| {
+            studios
+                .edges
+                .iter()
+                .filter(|edge| edge.is_main)
+                .map(|edge| edge.node.name.clone())
+                .take(3)
+                .collect()
+        })
+        .unwrap_or_default();
+    title.keywords = media
+        .tags
+        .iter()
+        .filter(|tag| tag.rank.unwrap_or(0) >= 60 && !tag.is_media_spoiler.unwrap_or(false))
+        .map(|tag| tag.name.to_lowercase())
+        .take(12)
+        .collect();
     title.external_ids = ExternalIds {
         anilist: Some(media.id.to_string()),
         mal: media.id_mal.map(|id| id.to_string()),

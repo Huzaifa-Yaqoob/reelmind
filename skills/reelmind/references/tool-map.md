@@ -145,6 +145,29 @@ Marks watched, sets the date (default today), optionally increments the rewatch 
 
 Keys and values are in `taste-taxonomy.md`.
 
+### `generate_recommendations`
+
+```json
+{ "limit": 20, "includeProviders": true }
+```
+
+Returns `{ runId, profileHash, candidates, warnings, weights }`. Each candidate has
+`recommendationId`, `title`, `score`, `confidence`, `source` and at least three signals. The run and
+its candidates are persisted. Hard-excludes every owned title.
+
+### `get_taste_weights`
+
+No input. Returns the stored `feature:*` and `aspect:*` weights for inspection.
+
+### `recompute_taste_weights`
+
+No input. Rebuilds the weights from the library and all feedback, deterministically.
+
+### `reset_taste_weights`
+
+No input. Drops the feedback adjustments and rebuilds the base weights. Library, notes and history
+are untouched.
+
 ### `save_recommendation`
 
 ```json

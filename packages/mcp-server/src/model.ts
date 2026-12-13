@@ -20,6 +20,9 @@ export interface Title {
   year?: number;
   synopsis?: string;
   genres: string[];
+  studios?: string[];
+  keywords?: string[];
+  people?: string[];
   runtimeMinutes?: number;
   episodeCount?: number;
   seasonCount?: number;
@@ -125,6 +128,9 @@ export function rowToTitle(row: Record<string, unknown>, externalIds: ExternalId
     externalIds,
   };
 
+  if (row.studios != null) title.studios = parseJsonArray(row.studios);
+  if (row.keywords != null) title.keywords = parseJsonArray(row.keywords);
+  if (row.people != null) title.people = parseJsonArray(row.people);
   if (row.original_title != null) title.originalTitle = String(row.original_title);
   if (row.year != null) title.year = Number(row.year);
   if (row.synopsis != null) title.synopsis = String(row.synopsis);
@@ -140,8 +146,8 @@ export function rowToTitle(row: Record<string, unknown>, externalIds: ExternalId
 export function loadTitle(db: Db, titleId: string): Title | null {
   const row = db.raw
     .prepare(
-      `SELECT id, kind, title, original_title, year, synopsis, genres, runtime_minutes,
-              episode_count, season_count, poster_url, backdrop_url, popularity, source
+      `SELECT id, kind, title, original_title, year, synopsis, genres, studios, keywords, people,
+              runtime_minutes, episode_count, season_count, poster_url, backdrop_url, popularity, source
        FROM titles WHERE id = ?`,
     )
     .get(titleId) as Record<string, unknown> | undefined;

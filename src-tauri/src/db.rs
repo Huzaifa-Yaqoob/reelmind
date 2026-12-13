@@ -21,6 +21,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0004_recommendations",
         include_str!("../migrations/0004_recommendations.sql"),
     ),
+    ("0005_engine", include_str!("../migrations/0005_engine.sql")),
 ];
 
 #[derive(Debug, Clone)]
@@ -131,7 +132,7 @@ mod tests {
 
         // Second run must not re-apply or fail.
         db.initialize().expect("second run should be a no-op");
-        assert_eq!(db.schema_version().expect("schema version"), 4);
+        assert_eq!(db.schema_version().expect("schema version"), 5);
 
         let conn = db.connect().expect("connect");
         let tables: i64 = conn
@@ -139,12 +140,13 @@ mod tests {
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN
                  ('titles', 'title_ids', 'provider_cache', 'settings', 'schema_version',
                   'library_entries', 'import_batches', 'import_rows',
-                  'recommendations', 'recommendation_feedback')",
+                  'recommendations', 'recommendation_feedback',
+                  'taste_weights', 'engine_runs')",
                 [],
                 |row| row.get(0),
             )
             .expect("count tables");
-        assert_eq!(tables, 10);
+        assert_eq!(tables, 12);
 
         let journal: String = conn
             .query_row("PRAGMA journal_mode", [], |row| row.get(0))

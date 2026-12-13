@@ -374,20 +374,66 @@ async function sixtyTitleProfile() {
       throw new Error("60-title pool leaked a watched/dropped title");
     }
 
-    const picks = pool.candidates.slice(0, 3);
-    for (const pick of picks) {
+    const run = await call(client, "generate_recommendations", {
+      limit: 20,
+      includeProviders: false,
+    });
+    if (run.candidates.length !== 20) {
+      throw new Error(`expected 20 ranked candidates, got ${run.candidates.length}`);
+    }
+    if (run.candidates.some((candidate) => candidate.signals.length < 3)) {
+      throw new Error("a candidate carried fewer than three signals");
+    }
+
+    const library = await call(client, "list_library", { limit: 5000 });
+    const owned = new Set(library.rows.map((row) => row.titleId));
+    if (run.candidates.some((candidate) => owned.has(candidate.title.id))) {
+      throw new Error("the engine recommended an owned title");
+    }
+
+    const weights = await call(client, "get_taste_weights");
+    if (!weights.weights.length) throw new Error("the engine stored no weights");
+    await call(client, "recompute_taste_weights");
+
+    for (const pick of run.candidates.slice(0, 3)) {
       await call(client, "save_recommendation", {
+        id: pick.recommendationId,
         titleId: pick.title.id,
-        batchId: "sim-60",
-        score: 0.7,
-        reason: "Fits the dominant drama/science-fiction and tone pattern.",
-        signals: [{ key: "genre:drama", label: "Drama", weight: 0.4 }],
+        batchId: run.runId,
+        rationale: "Deterministic engine pick; the rationale is the agent's summary of the signals.",
+        confidence: pick.confidence,
+        source: pick.source,
       });
     }
 
-    const saved = await call(client, "list_recommendations", { batchId: "sim-60" });
-    if (saved.count !== 3) throw new Error(`expected 3 recommendations, got ${saved.count}`);
-    console.log(`60-title profile: pool ${pool.count}, picks ${saved.count}`);
+    const saved = await call(client, "list_recommendations", { batchId: run.runId });
+    if (saved.count !== 20) throw new Error(`expected 20 stored recommendations, got ${saved.count}`);
+    if (saved.recommendations.slice(0, 3).some((rec) => !rec.rationale)) {
+      throw new Error("the agent rationale did not persist");
+    }
+
+    const top = run.candidates[0];
+    const before = top.score;
+    await call(client, "record_recommendation_feedback", {
+      recommendationId: top.recommendationId,
+      verdict: "down",
+      note: "Not this one.",
+    });
+    const second = await call(client, "generate_recommendations", {
+      limit: 20,
+      includeProviders: false,
+    });
+    const again = second.candidates.find((candidate) => candidate.title.id === top.title.id);
+    if (again && again.score >= before) {
+      throw new Error("rejecting the top pick did not lower its score");
+    }
+
+    await call(client, "reset_taste_weights");
+    console.log(
+      `60-title profile: engine ${run.candidates.length} candidates, ` +
+        `top ${top.title.title} ${before.toFixed(3)} -> ${again ? again.score.toFixed(3) : "dropped"}, ` +
+        `${weights.weights.length} weights`,
+    );
   } finally {
     await client.close();
     fs.rmSync(dir, { recursive: true, force: true });

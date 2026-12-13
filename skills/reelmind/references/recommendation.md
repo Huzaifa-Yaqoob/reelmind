@@ -10,29 +10,26 @@ Recommend only when the profile can support it:
 If it is thinner, say: "I need a few more opinions before this is honest" and offer one interview
 chunk. Do not fill the gap with popularity.
 
-## 1. Build the pool
+## 1. Generate the run
 
-Call `build_candidate_pool` with the hard filters the person stated:
+Call `generate_recommendations` with `limit: 20` and `includeProviders: true`. The engine does the
+hard work locally and deterministically:
 
-```json
-{
-  "kinds": ["movie", "tv", "anime"],
-  "genres": ["Science Fiction", "Drama"],
-  "yearFrom": 1990,
-  "includeLibrary": false,
-  "limit": 60
-}
-```
+- it builds candidates from the unseen library pool plus TMDB recommendations/similar and AniList
+  recommendations;
+- it **hard-excludes every title already on the shelf**, in any status;
+- it scores each candidate from learned aspect/feature weights, the global preferences, a mild
+  novelty bonus and the avoid veto;
+- it returns `score`, `confidence`, `source`, `recommendationId` and **at least three concrete
+  signals** per candidate.
 
-The default already excludes anything watched or dropped and keeps wishlist/unseen titles. Verify
-every row: if `libraryStatus` is `watched` or `dropped`, drop it. Never recommend a title already on
-the shelf as if it were new; if you want to suggest a rewatch, label it as a rewatch.
+The same profile and pool give the same ranking. Do not re-rank by popularity in your head. Use
+`build_candidate_pool` only when the person wants a custom exploration outside the engine's run.
 
-**Enrich the finalists.** A pool row can be thin. Call `get_title` for every title you are about to
-show, so the synopsis, runtime and genres are as fresh as the app can make them. Check the
-synopsis against the person's `avoid` list. If the synopsis is missing or the refresh failed, say
-**the veto is unverified**; never claim a title avoids gore, bleak endings or another stated veto
-without evidence.
+**Trust but verify the signals.** Read the signals, then enrich the finalists with `get_title` so
+the synopsis, runtime and genres are fresh. Check the synopsis against the person's `avoid` list. If
+the synopsis is missing or the refresh failed, say **the veto is unverified**; never claim a title
+avoids gore, bleak endings or another stated veto without evidence.
 
 ## 2. Rank by fit, not by fame
 
@@ -83,26 +80,26 @@ Requirements:
 - Do not repeat the same evidence in every pick.
 - Do not include a title that fails `avoid`.
 
-## 4. Save the picks
+## 4. Attach the human explanation
 
-For each pick you are keeping:
+The engine already persisted every candidate in the run. Do not create duplicate recommendations.
+For each of your 3–5 finalists, update the engine's record with your prose:
 
 ```json
 {
+  "id": "rec_…",
   "titleId": "tmdb:movie:1050035",
-  "score": 0.84,
-  "reason": "Quiet, tone-led film matching your slow-pacing and tone preferences.",
-  "signals": [
-    { "key": "aspect:tone", "label": "Liked tone on Dune", "weight": 0.5 },
-    { "key": "preference:pacing", "label": "slow-ok", "weight": 0.2 },
-    { "key": "note:frieren", "label": "Cozy and patient", "weight": 0.3 }
-  ],
-  "batchId": "rec-2026-12-14-a"
+  "batchId": "run_…",
+  "confidence": "high",
+  "source": "tmdb_recommendations",
+  "rationale": "You reward tone and slow pacing, and this is the quietest film in the run; the risk is that it has no plot hook."
 }
 ```
 
-Use one batch id per conversation so the inbox can group them. Scores are 0–1; do not present them
-as percentages unless asked.
+Omit `score`, `signals` and `reason`; the engine's values are the audit trail and a partial update
+must not erase them. One `batchId` per run, which is the `runId` the engine returned.
+
+Scores are 0–1; do not present them as percentages unless asked.
 
 **Provider warnings are not optional.** `search_metadata` returns a `warnings` array. If it says
 TMDB is not configured, the key was rejected, or a provider was skipped, tell the person before
@@ -115,6 +112,11 @@ After the person reacts, call `record_recommendation_feedback`:
 - `down` — they did not;
 - `dismiss` — not interested now;
 - `watched` — they actually watched it.
+
+The tool updates the recommendation's status and recomputes the local weights, so the next run
+moves. To inspect the model, call `get_taste_weights`; to rebuild it from the library, call
+`recompute_taste_weights`; to drop the feedback adjustments and start clean, call
+`reset_taste_weights` (the library and notes are untouched).
 
 ## 5. Refusals
 

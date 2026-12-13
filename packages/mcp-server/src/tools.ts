@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import type { Db } from "./db.js";
+import { generateRecommendations, recomputeWeights, resetWeights, weightTable } from "./engine.js";
 import { run } from "./envelope.js";
 import { ToolError } from "./errors.js";
 import {
@@ -312,6 +313,67 @@ export function registerTools(server: McpServer, db: Db): void {
   );
 
   server.registerTool(
+    "generate_recommendations",
+    {
+      title: "Generate a ranked recommendation run",
+      description:
+        "Generate a deterministic, explainable run: local affinity candidates plus optional TMDB/AniList expansion, hard-excluding every title already on the shelf. Each candidate carries a score, confidence, source and at least three signals. The run and its candidates are persisted with provenance.",
+      inputSchema: {
+        limit: z.number().int().min(1).max(50).default(20),
+        includeProviders: z.boolean().default(true),
+      },
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    (args) =>
+      run(() =>
+        generateRecommendations(db, {
+          limit: args.limit ?? 20,
+          includeProviders: args.includeProviders ?? true,
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "get_taste_weights",
+    {
+      title: "Inspect the learned weights",
+      description:
+        "Read the stored local weights: feature weights (genre, keyword, studio, person, era, format, pacing) and aspect weights. Weights are recomputed from the library and feedback by generate_recommendations or recompute_taste_weights.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    () => run(() => ({ weights: weightTable(db) })),
+  );
+
+  server.registerTool(
+    "recompute_taste_weights",
+    {
+      title: "Recompute the learned weights",
+      description:
+        "Rebuild every weight from the current library and all feedback, deterministically. Call it after a batch of library edits when you want the next run to reflect them immediately.",
+      inputSchema: {},
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    () =>
+      run(() => {
+        const { updatedAt } = recomputeWeights(db);
+        return { updatedAt, weights: weightTable(db) };
+      }),
+  );
+
+  server.registerTool(
+    "reset_taste_weights",
+    {
+      title: "Reset the learned feedback weights",
+      description:
+        "Clear the feedback adjustments and rebuild the base weights from the library alone. The library, notes and history are untouched. A reset marker means later feedback starts fresh.",
+      inputSchema: {},
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    () => run(() => ({ ...resetWeights(db), weights: weightTable(db) })),
+  );
+
+  server.registerTool(
     "save_recommendation",
     {
       title: "Save a recommendation",
@@ -324,6 +386,9 @@ export function registerTools(server: McpServer, db: Db): void {
         signals: z.array(signalSchema).max(12).optional(),
         batchId: z.string().optional(),
         status: recommendationStatusSchema.optional(),
+        source: z.string().max(100).optional(),
+        confidence: z.enum(["high", "medium", "low"]).optional(),
+        rationale: z.string().max(4000).optional().describe("The agent's human explanation"),
         id: z.string().min(3).optional(),
       },
       annotations: { readOnlyHint: false, idempotentHint: true },
@@ -359,6 +424,12 @@ export function registerTools(server: McpServer, db: Db): void {
       },
       annotations: { readOnlyHint: false, idempotentHint: false },
     },
-    (args) => run(() => recordFeedback(db, args.recommendationId, args.verdict, args.note)),
+    (args) =>
+      run(() => {
+        const feedback = recordFeedback(db, args.recommendationId, args.verdict, args.note);
+        // The next run must move, not just the status.
+        recomputeWeights(db);
+        return feedback;
+      }),
   );
 }

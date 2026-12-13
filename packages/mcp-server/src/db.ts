@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { ToolError, isSqliteBusy } from "./errors.js";
 
 /** Bumped with the app's migration runner. The server never migrates; the app owns the schema. */
-export const REQUIRED_SCHEMA = 4;
+export const REQUIRED_SCHEMA = 5;
 
 export interface Db {
   raw: DatabaseSync;

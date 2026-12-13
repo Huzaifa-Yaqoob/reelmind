@@ -84,6 +84,15 @@ pub struct Title {
     pub synopsis: Option<String>,
     #[serde(default)]
     pub genres: Vec<String>,
+    /// Production companies/studios. Optional: not every provider publishes them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub studios: Vec<String>,
+    /// Provider keywords/tags, lowercased. Used by the recommendation engine.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keywords: Vec<String>,
+    /// Key crew (director/creator). Optional.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<String>,
     /// Film length, or the length of one episode for a series.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub runtime_minutes: Option<i32>,
@@ -113,6 +122,9 @@ impl Title {
             year: None,
             synopsis: None,
             genres: Vec::new(),
+            studios: Vec::new(),
+            keywords: Vec::new(),
+            people: Vec::new(),
             runtime_minutes: None,
             episode_count: None,
             season_count: None,

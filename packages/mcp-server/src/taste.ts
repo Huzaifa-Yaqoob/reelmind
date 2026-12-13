@@ -212,8 +212,8 @@ export function buildCandidatePool(db: Db, options: CandidateOptions = {}): Cand
   const rows = db.raw
     .prepare(
       `SELECT t.id, t.kind, t.title, t.original_title, t.year, t.synopsis, t.genres,
-              t.runtime_minutes, t.episode_count, t.season_count, t.poster_url, t.backdrop_url,
-              t.popularity, t.source, e.status AS entry_status, e.rating_x2
+              t.studios, t.keywords, t.people, t.runtime_minutes, t.episode_count, t.season_count,
+              t.poster_url, t.backdrop_url, t.popularity, t.source, e.status AS entry_status, e.rating_x2
        FROM titles t
        LEFT JOIN library_entries e ON e.title_id = t.id
        ${where}

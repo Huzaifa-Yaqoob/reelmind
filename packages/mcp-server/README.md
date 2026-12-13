@@ -24,7 +24,7 @@ Override it with `--db <path>` or `REELMIND_DB_PATH`. The app's Settings screen 
 ```bash
 pnpm install
 pnpm mcp:build          # tsc + one bundled dist/index.js
-pnpm mcp:test           # 31 unit tests against the real migration files
+pnpm mcp:test           # 38 unit tests against the real migration files
 ```
 
 Two distributables come out of the package:
@@ -112,6 +112,8 @@ Every read tool is safe to call freely. Writes are idempotent except recommendat
 | `get_taste_profile` | Status counts, rating average and spread, liked/disliked aspects, vibe tags, top genres, recommend rate, rewatches, global preferences and the closed vocabulary. |
 | `get_history_stats` | Watched/watching/wishlist/dropped counts, completion rate, ratings, rewatches, kind mix, watched per year. |
 | `build_candidate_pool` | A raw pool of unseen or wishlist titles by kind, genre and year. Not a ranking. |
+| `generate_recommendations` | A deterministic run of 20 ranked candidates with scores, confidence, source and at least three signals; hard-excludes the shelf and persists the run. |
+| `get_taste_weights` | The stored feature/aspect weights, for inspection. |
 | `list_recommendations` | Stored recommendations, best score first. |
 | `get_recommendation` | One recommendation with its reason, signals and feedback count. |
 
@@ -128,7 +130,9 @@ Every read tool is safe to call freely. Writes are idempotent except recommendat
 | `set_recommend` | Records the would-recommend-to-a-friend flag independently of a rating. |
 | `set_taste_preference` | Stores one global preference (dub/sub, pacing, sequels, filler, eras, studios, formats, avoid, notes). |
 | `save_recommendation` | Stores a score, reason and explainable signals; idempotent on `batchId + titleId` or a supplied id. |
-| `record_recommendation_feedback` | Records `up`, `down`, `dismiss` or `watched`; dismiss/watched move the status. |
+| `recompute_taste_weights` | Rebuilds the weights from the library and all feedback. |
+| `reset_taste_weights` | Drops the feedback adjustments and rebuilds the base weights. |
+| `record_recommendation_feedback` | Records `up`, `down`, `dismiss` or `watched`; dismiss/watched move the status and the weights recompute. |
 
 ### Invariants the server enforces
 
@@ -139,6 +143,23 @@ Every read tool is safe to call freely. Writes are idempotent except recommendat
 - **Vibe tags are free-form**, up to 8, 32 characters each.
 - **No hidden writes.** A read tool never changes the library; `search_metadata` only upserts the
   metadata it just fetched, exactly like the app.
+
+## Recommendation engine
+
+`generate_recommendations` is local and deterministic. It builds candidates from unseen titles,
+TMDB recommendations/similar and AniList recommendations, hard-excludes everything already on the
+shelf, and scores each one with inspectable weights:
+
+- per-aspect weights learned from ratings and liked/disliked aspects;
+- per-feature weights for genres, keywords, studios, people, era, format and runtime band;
+- global preferences for dub/sub, pacing, sequels, filler, eras, studios, formats and avoid;
+- a mild novelty bonus so the list is not a top-50 echo chamber;
+- a direct penalty when the person rejected the exact title before.
+
+Every candidate carries `score`, `confidence` (high/medium/low), `source` and at least three
+signals. The engine stores the run in `engine_runs` and each candidate in `recommendations` with
+provenance. Feedback adjusts the weights; `reset_taste_weights` drops the feedback adjustments
+without touching the library.
 
 ## Response envelope
 
