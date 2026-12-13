@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 interface PosterProps {
-  url?: string;
+  url?: string | null;
   title: string;
   className?: string;
 }

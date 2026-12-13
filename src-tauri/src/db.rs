@@ -13,6 +13,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0002_enriched_at",
         include_str!("../migrations/0002_enriched_at.sql"),
     ),
+    (
+        "0003_library",
+        include_str!("../migrations/0003_library.sql"),
+    ),
 ];
 
 #[derive(Debug, Clone)]
@@ -90,10 +94,11 @@ impl Db {
 
     pub fn schema_version(&self) -> Result<i64, AppError> {
         let conn = self.connect()?;
-        let version: i64 =
-            conn.query_row("SELECT COALESCE(MAX(rowid), 0) FROM schema_version", [], |row| {
-                row.get(0)
-            })?;
+        let version: i64 = conn.query_row(
+            "SELECT COALESCE(MAX(rowid), 0) FROM schema_version",
+            [],
+            |row| row.get(0),
+        )?;
         Ok(version)
     }
 
@@ -122,18 +127,19 @@ mod tests {
 
         // Second run must not re-apply or fail.
         db.initialize().expect("second run should be a no-op");
-        assert_eq!(db.schema_version().expect("schema version"), 2);
+        assert_eq!(db.schema_version().expect("schema version"), 3);
 
         let conn = db.connect().expect("connect");
         let tables: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN
-                 ('titles', 'title_ids', 'provider_cache', 'settings', 'schema_version')",
+                 ('titles', 'title_ids', 'provider_cache', 'settings', 'schema_version',
+                  'library_entries', 'import_batches', 'import_rows')",
                 [],
                 |row| row.get(0),
             )
             .expect("count tables");
-        assert_eq!(tables, 5);
+        assert_eq!(tables, 8);
 
         let journal: String = conn
             .query_row("PRAGMA journal_mode", [], |row| row.get(0))

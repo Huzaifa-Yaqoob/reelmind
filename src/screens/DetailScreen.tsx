@@ -2,14 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { getTitle, openExternal } from "../api";
+import { LibraryEditor } from "../components/LibraryEditor";
 import { Poster } from "../components/Poster";
-import type { Title, TitleKind } from "../types";
-
-const KIND_LABEL: Record<TitleKind, string> = {
-  movie: "Film",
-  tv: "Series",
-  anime: "Anime",
-};
+import { KIND_LABEL } from "../labels";
+import type { Title } from "../types";
 
 const SOURCE_LABEL: Record<string, string> = {
   tmdb: "TMDB",
@@ -190,6 +186,10 @@ export function DetailScreen() {
             Stored locally as <code>{title.id}</code>
           </p>
         </div>
+      </div>
+
+      <div className="detail-library">
+        <LibraryEditor titleId={title.id} titleName={title.title} />
       </div>
     </article>
   );

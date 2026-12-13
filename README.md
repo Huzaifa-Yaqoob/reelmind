@@ -2,8 +2,10 @@
 
 A local-first, AI-native movie and anime app. Tauri 2 for Windows, macOS, Linux and Android.
 
-Phase 1 is the walking skeleton: a Tauri shell, one SQLite store, two metadata providers behind a
+Phase 1 was the walking skeleton: a Tauri shell, one SQLite store, two metadata providers behind a
 single normalized model, and a search + detail screen that renders only that model.
+Phase 2 makes the store a library the person owns: statuses, half-step ratings with structured
+reasons, taste tags, notes, and a reviewable bulk import for past history.
 
 ## Requirements
 
@@ -31,8 +33,38 @@ environment fallbacks for development.
 | `src/` | React + TypeScript UI. Talks to Rust only through `invoke`. |
 | `src-tauri/src/model.rs` | The normalized `Title` model — the only shape the UI renders. |
 | `src-tauri/src/providers/` | TMDB and AniList adapters plus the merge/dedupe pass. |
+| `src-tauri/src/library.rs` | The person's shelf: status, rating, aspect vocabulary, filters. |
+| `src-tauri/src/import.rs` | CSV/JSON parsing, id-first matching, review queue and commit. |
 | `src-tauri/src/db.rs` | App-data database path, PRAGMAs, migration runner. |
 | `src-tauri/migrations/` | Numbered SQL. Never edit an applied file. |
+
+## Library and taste
+
+A library entry is keyed on the local title id. It carries one of four statuses
+(`wishlist`, `watching`, `watched`, `dropped`), an optional rating, a recommend-to-a-friend flag,
+rewatch count, last-watched date, free-text note, and three tag lists.
+
+The taste vocabulary is closed on purpose: `story`, `characters`, `pacing`, `animation`, `music`,
+`tone`, `twist`, `world-building`. Liked and disliked aspects are stored as words from that list, so
+the same word means the same thing across every title and the later MCP server can read it. Vibe
+tags stay free-form (up to eight, 32 characters each).
+
+Two invariants hold in Rust and in the database:
+
+- a rating is a half step from 1.0 to 10.0, and
+- a rating carries at least one liked or disliked aspect.
+
+Import accepts pasted CSV, pasted JSON, or a file. It matches provider ids first, then a unique
+normalized title + year + kind in the local store. Ambiguous rows stay in the review queue; the
+batch is persisted, so closing the window does not lose it. Ratings that arrive without a reason are
+imported without the rating and reported, rather than inventing a reason.
+
+## Bulk import shape
+
+CSV headers are forgiving. Recognised names include `title`/`name`, `year`, `kind`/`type`,
+`status`, `rating`, `liked`, `disliked`, `vibes`/`tags`, `note`, `recommend`, and
+`tmdb_id`/`imdb_id`/`anilist_id`/`mal_id`. JSON takes the same keys, either as an array or under an
+`items` key. A `5/5` rating is converted to the 10-point scale; a plain number is read as 1–10.
 
 The database is created on first run at the OS app-data directory:
 
@@ -47,9 +79,12 @@ the same file while the app is running.
 
 ```bash
 pnpm build                      # tsc --noEmit + vite build
-cd src-tauri && cargo test      # unit tests: schema, store round-trip, provider mapping, dedupe
+cd src-tauri && cargo test      # schema, store, providers, library invariants, import matching
 cd src-tauri && cargo clippy --all-targets -- -D warnings
 ```
+
+The suite includes a 5,000-row shelf query and a 100-title import that carries a rating and a
+reason for every row, so the done bar has a repeatable check rather than a one-off manual pass.
 
 Live smoke test against the real providers (network + a TMDB key). It proves one normalized
 `Title` covers a film, a series and an anime, and that all three land in the same table:

@@ -15,10 +15,7 @@ use reelmind_lib::model::TitleKind;
 use reelmind_lib::providers::Providers;
 
 fn temp_db(name: &str) -> Db {
-    let path = std::env::temp_dir().join(format!(
-        "reelmind-live-{}-{name}.db",
-        std::process::id()
-    ));
+    let path = std::env::temp_dir().join(format!("reelmind-live-{}-{name}.db", std::process::id()));
     let _ = std::fs::remove_file(&path);
     let db = Db::new(path);
     db.initialize().expect("schema");
@@ -59,11 +56,12 @@ async fn prove(
         .await
         .expect("search should not fail hard");
 
-    println!("\n{label}: {query:?} -> {} hits, warnings={:?}", response.hits.len(), response.warnings);
-    assert!(
-        !response.hits.is_empty(),
-        "{label} search returned nothing"
+    println!(
+        "\n{label}: {query:?} -> {} hits, warnings={:?}",
+        response.hits.len(),
+        response.warnings
     );
+    assert!(!response.hits.is_empty(), "{label} search returned nothing");
     assert!(
         response.hits.iter().all(|hit| hit.kind == kind),
         "{label} filter leaked another kind"
@@ -83,10 +81,7 @@ async fn prove(
         detail.poster_url.is_some(),
         "{label} detail lost its poster"
     );
-    assert!(
-        !detail.genres.is_empty(),
-        "{label} detail lost its genres"
-    );
+    assert!(!detail.genres.is_empty(), "{label} detail lost its genres");
 
     detail
 }

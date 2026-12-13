@@ -210,8 +210,8 @@ struct ExternalIdsBody {
 // ---------------------------------------------------------------------------
 
 fn parse_search(body: &str) -> Result<Vec<Title>, String> {
-    let parsed: MultiSearchResponse =
-        serde_json::from_str(body).map_err(|error| format!("unexpected search payload: {error}"))?;
+    let parsed: MultiSearchResponse = serde_json::from_str(body)
+        .map_err(|error| format!("unexpected search payload: {error}"))?;
 
     Ok(parsed
         .results
@@ -269,7 +269,8 @@ fn parse_movie(body: &str) -> Result<Title, String> {
     let parsed: MovieDetailResponse =
         serde_json::from_str(body).map_err(|error| format!("unexpected movie payload: {error}"))?;
 
-    let name = non_empty(parsed.title.clone()).ok_or_else(|| "movie detail had no title".to_string())?;
+    let name =
+        non_empty(parsed.title.clone()).ok_or_else(|| "movie detail had no title".to_string())?;
     let mut title = Title::new(
         format!("tmdb:movie:{}", parsed.id),
         TitleKind::Movie,
@@ -323,7 +324,11 @@ fn parse_tv(body: &str) -> Result<Title, String> {
     title.popularity = parsed.popularity.unwrap_or(0.0);
     title.episode_count = parsed.number_of_episodes;
     title.season_count = parsed.number_of_seasons;
-    title.runtime_minutes = parsed.episode_run_time.into_iter().next().filter(|m| *m > 0);
+    title.runtime_minutes = parsed
+        .episode_run_time
+        .into_iter()
+        .next()
+        .filter(|m| *m > 0);
     title.genres = parsed
         .genres
         .into_iter()
@@ -473,7 +478,10 @@ mod tests {
         );
         assert_eq!(movie.genres, vec!["Action", "Science Fiction"]);
         assert_eq!(movie.external_ids.tmdb.as_deref(), Some("603"));
-        assert!(movie.runtime_minutes.is_none(), "search payload has no runtime");
+        assert!(
+            movie.runtime_minutes.is_none(),
+            "search payload has no runtime"
+        );
 
         let show = &titles[1];
         assert_eq!(show.id, "tmdb:tv:1396");

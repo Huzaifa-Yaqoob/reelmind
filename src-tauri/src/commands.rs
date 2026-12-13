@@ -4,6 +4,8 @@ use tauri::State;
 use crate::cache;
 use crate::db::{now, Db};
 use crate::error::AppError;
+use crate::import::{self, CommitResult, ImportFormat, ImportPreview, ResolveResult};
+use crate::library::{self, EntryInput, LibraryEntry, LibraryItem, LibraryPage, TasteSnapshot};
 use crate::model::{SearchResponse, Title, TitleKind};
 use crate::providers::Providers;
 use crate::settings::{self, SettingsView};
@@ -48,7 +50,9 @@ pub async fn search_titles(
     let kind = match kind.as_deref() {
         None | Some("") | Some("all") => None,
         Some(raw) => Some(TitleKind::parse(raw).ok_or_else(|| {
-            AppError::msg(format!("'{raw}' is not a kind of title ReelMind knows about."))
+            AppError::msg(format!(
+                "'{raw}' is not a kind of title ReelMind knows about."
+            ))
         })?),
     };
 
@@ -109,12 +113,117 @@ pub fn ping() -> String {
 }
 
 #[tauri::command]
+pub fn get_library_entry(
+    state: State<'_, AppState>,
+    title_id: String,
+) -> Result<Option<LibraryItem>, AppError> {
+    let conn = state.db.connect()?;
+    library::item(&conn, &title_id)
+}
+
+#[tauri::command]
+pub fn save_library_entry(
+    state: State<'_, AppState>,
+    entry: EntryInput,
+) -> Result<LibraryEntry, AppError> {
+    let conn = state.db.connect()?;
+    library::save(&conn, entry)
+}
+
+#[tauri::command]
+pub fn remove_library_entry(
+    state: State<'_, AppState>,
+    title_id: String,
+) -> Result<bool, AppError> {
+    let conn = state.db.connect()?;
+    library::remove(&conn, &title_id)
+}
+
+#[tauri::command]
+pub fn list_library(
+    state: State<'_, AppState>,
+    filter: Option<library::LibraryFilter>,
+) -> Result<LibraryPage, AppError> {
+    let conn = state.db.connect()?;
+    library::list(&conn, &filter.unwrap_or_default())
+}
+
+#[tauri::command]
+pub fn get_taste_vocabulary(state: State<'_, AppState>) -> Result<TasteSnapshot, AppError> {
+    let conn = state.db.connect()?;
+    library::taste_snapshot(&conn)
+}
+
+#[tauri::command]
+pub fn preview_import(
+    state: State<'_, AppState>,
+    text: String,
+    format: Option<ImportFormat>,
+) -> Result<ImportPreview, AppError> {
+    let conn = state.db.connect()?;
+    import::preview(&conn, &text, format.unwrap_or(ImportFormat::Auto))
+}
+
+#[tauri::command]
+pub fn get_import_batch(
+    state: State<'_, AppState>,
+    batch_id: String,
+) -> Result<ImportPreview, AppError> {
+    let conn = state.db.connect()?;
+    import::load(&conn, &batch_id)
+}
+
+#[tauri::command]
+pub fn latest_import_batch(state: State<'_, AppState>) -> Result<Option<ImportPreview>, AppError> {
+    let conn = state.db.connect()?;
+    import::latest(&conn)
+}
+
+#[tauri::command]
+pub fn assign_import_row(
+    state: State<'_, AppState>,
+    batch_id: String,
+    row_key: String,
+    title_id: String,
+) -> Result<ImportPreview, AppError> {
+    let conn = state.db.connect()?;
+    import::assign(&conn, &batch_id, &row_key, &title_id)
+}
+
+#[tauri::command]
+pub fn skip_import_row(
+    state: State<'_, AppState>,
+    batch_id: String,
+    row_key: String,
+    skipped: bool,
+) -> Result<ImportPreview, AppError> {
+    let conn = state.db.connect()?;
+    import::skip(&conn, &batch_id, &row_key, skipped)
+}
+
+#[tauri::command]
+pub async fn resolve_import(
+    state: State<'_, AppState>,
+    batch_id: String,
+    limit: Option<usize>,
+) -> Result<ResolveResult, AppError> {
+    import::resolve(&state.providers, &batch_id, limit).await
+}
+
+#[tauri::command]
+pub fn commit_import(
+    state: State<'_, AppState>,
+    batch_id: String,
+) -> Result<CommitResult, AppError> {
+    let conn = state.db.connect()?;
+    import::commit(&conn, &batch_id)
+}
+
+#[tauri::command]
 pub async fn open_external(url: String) -> Result<(), AppError> {
     let url = url.trim().to_string();
     if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return Err(AppError::msg(
-            "ReelMind only opens http and https links.",
-        ));
+        return Err(AppError::msg("ReelMind only opens http and https links."));
     }
 
     spawn_opener(&url).map_err(|error| AppError::msg(format!("could not open a browser: {error}")))
@@ -132,7 +241,10 @@ fn spawn_opener(url: &str) -> std::io::Result<()> {
 
 #[cfg(target_os = "macos")]
 fn spawn_opener(url: &str) -> std::io::Result<()> {
-    std::process::Command::new("open").arg(url).spawn().map(|_| ())
+    std::process::Command::new("open")
+        .arg(url)
+        .spawn()
+        .map(|_| ())
 }
 
 #[cfg(target_os = "windows")]

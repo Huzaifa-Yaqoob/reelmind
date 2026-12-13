@@ -54,3 +54,168 @@ export interface DbInfo {
   cacheRows: number;
   schemaVersion: number;
 }
+
+export type LibraryStatus = "wishlist" | "watching" | "watched" | "dropped";
+
+export type LibrarySort = "recent" | "title" | "rating" | "year" | "lastWatched";
+
+export interface LibraryEntry {
+  status: LibraryStatus;
+  rating: number | null;
+  recommend: boolean;
+  rewatchCount: number;
+  lastWatchedAt: string | null;
+  note: string | null;
+  likedAspects: string[];
+  dislikedAspects: string[];
+  vibeTags: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface LibraryItem {
+  title: Title;
+  entry: LibraryEntry;
+}
+
+export interface LibraryEntryInput {
+  titleId: string;
+  status: LibraryStatus;
+  rating?: number | null;
+  recommend: boolean;
+  rewatchCount: number;
+  lastWatchedAt?: string | null;
+  note?: string | null;
+  likedAspects: string[];
+  dislikedAspects: string[];
+  vibeTags: string[];
+}
+
+export interface LibraryRow {
+  titleId: string;
+  title: string;
+  kind: TitleKind;
+  year: number | null;
+  posterUrl: string | null;
+  genres: string[];
+  status: LibraryStatus;
+  rating: number | null;
+  recommend: boolean;
+  rewatchCount: number;
+  lastWatchedAt: string | null;
+  likedAspects: string[];
+  dislikedAspects: string[];
+  vibeTags: string[];
+  note: string | null;
+  updatedAt: number;
+}
+
+export interface LibraryCounts {
+  total: number;
+  wishlist: number;
+  watching: number;
+  watched: number;
+  dropped: number;
+  rated: number;
+}
+
+export interface LibraryFacets {
+  genres: string[];
+  yearMin: number | null;
+  yearMax: number | null;
+}
+
+export interface LibraryPage {
+  rows: LibraryRow[];
+  counts: LibraryCounts;
+  facets: LibraryFacets;
+}
+
+export interface LibraryFilter {
+  kind?: TitleKind | null;
+  status?: LibraryStatus | null;
+  minRating?: number | null;
+  maxRating?: number | null;
+  rated?: boolean | null;
+  genre?: string | null;
+  yearFrom?: number | null;
+  yearTo?: number | null;
+  query?: string | null;
+  sort?: LibrarySort;
+}
+
+export interface TasteSnapshot {
+  total: number;
+  rated: number;
+  aspects: string[];
+  statuses: LibraryStatus[];
+  ratingMin: number;
+  ratingMax: number;
+  ratingStep: number;
+  maxVibeTags: number;
+}
+
+export type ImportMatchMethod = "externalId" | "localTitle" | "manual" | "unmatched";
+export type ImportDecision = "pending" | "accepted" | "skipped";
+export type ImportSource = "json" | "csv";
+export type ImportFormat = "auto" | "json" | "csv";
+
+export interface ImportMatch {
+  titleId: string;
+  title: string;
+  kind: TitleKind;
+  year: number | null;
+  posterUrl: string | null;
+}
+
+export interface ImportRow {
+  key: string;
+  title: string;
+  kindHint: TitleKind | null;
+  year: number | null;
+  status: LibraryStatus;
+  rating: number | null;
+  recommend: boolean;
+  note: string | null;
+  likedAspects: string[];
+  dislikedAspects: string[];
+  vibeTags: string[];
+  externalIds: ExternalIds;
+  matched: ImportMatch | null;
+  matchMethod: ImportMatchMethod;
+  issue: string | null;
+  decision: ImportDecision;
+  raw: string;
+}
+
+export interface ImportCounts {
+  total: number;
+  matched: number;
+  unmatched: number;
+  needsAttention: number;
+  skipped: number;
+  accepted: number;
+}
+
+export interface ImportPreview {
+  batchId: string;
+  source: ImportSource;
+  rows: ImportRow[];
+  counts: ImportCounts;
+  warnings: string[];
+  committedAt: number | null;
+}
+
+export interface CommitResult {
+  saved: number;
+  heldRatings: number;
+  remaining: number;
+  messages: string[];
+  preview: ImportPreview;
+}
+
+export interface ResolveResult {
+  resolved: number;
+  stillUnmatched: number;
+  preview: ImportPreview;
+}

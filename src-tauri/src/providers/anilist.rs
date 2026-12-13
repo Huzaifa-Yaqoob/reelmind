@@ -35,10 +35,7 @@ fn detail_query() -> String {
     format!("query ($id: Int!) {{ Media(id: $id, type: ANIME) {{ {MEDIA_FIELDS} }} }}")
 }
 
-async fn post(
-    http: &reqwest::Client,
-    payload: serde_json::Value,
-) -> Result<String, ProviderError> {
+async fn post(http: &reqwest::Client, payload: serde_json::Value) -> Result<String, ProviderError> {
     send_with_retry(PROVIDER, || http.post(ENDPOINT).json(&payload)).await
 }
 
@@ -74,10 +71,12 @@ pub async fn detail(
     db: &Db,
     external_id: &str,
 ) -> Result<Title, ProviderError> {
-    let id: i64 = external_id.parse().map_err(|_| ProviderError::NotConfigured {
-        provider: PROVIDER,
-        detail: format!("'{external_id}' is not an AniList id"),
-    })?;
+    let id: i64 = external_id
+        .parse()
+        .map_err(|_| ProviderError::NotConfigured {
+            provider: PROVIDER,
+            detail: format!("'{external_id}' is not an AniList id"),
+        })?;
 
     let cache_key = format!("media:{id}");
     let body = match cache::read(db, "anilist", &cache_key) {
@@ -175,10 +174,11 @@ struct CoverImage {
 }
 
 fn decode<T: DeserializeOwned>(body: &str) -> Result<T, ProviderError> {
-    let envelope: Envelope<T> = serde_json::from_str(body).map_err(|error| ProviderError::Parse {
-        provider: PROVIDER,
-        detail: format!("unexpected payload: {error}"),
-    })?;
+    let envelope: Envelope<T> =
+        serde_json::from_str(body).map_err(|error| ProviderError::Parse {
+            provider: PROVIDER,
+            detail: format!("unexpected payload: {error}"),
+        })?;
 
     if let Some(errors) = envelope.errors.as_ref() {
         if envelope.data.is_none() {
@@ -321,7 +321,10 @@ fn entity_char(entity: &str) -> Option<char> {
         "ldquo" => Some('“'),
         "rdquo" => Some('”'),
         _ => {
-            if let Some(hex) = entity.strip_prefix("#x").or_else(|| entity.strip_prefix("#X")) {
+            if let Some(hex) = entity
+                .strip_prefix("#x")
+                .or_else(|| entity.strip_prefix("#X"))
+            {
                 u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
             } else if let Some(decimal) = entity.strip_prefix('#') {
                 decimal.parse::<u32>().ok().and_then(char::from_u32)
@@ -411,7 +414,10 @@ mod tests {
             Some("https://s4.anilist.co/bebop.jpg")
         );
         assert!(title.backdrop_url.is_none());
-        assert_eq!(title.synopsis.as_deref(), Some("Space jazz. & bounty hunters."));
+        assert_eq!(
+            title.synopsis.as_deref(),
+            Some("Space jazz. & bounty hunters.")
+        );
     }
 
     #[test]
@@ -420,7 +426,10 @@ mod tests {
             clean_description("<b>Hello</b><br>world ~!secret!~"),
             "Hello world secret"
         );
-        assert_eq!(clean_description("5 &lt; 10 &#38; 6 &gt; 4"), "5 < 10 & 6 > 4");
+        assert_eq!(
+            clean_description("5 &lt; 10 &#38; 6 &gt; 4"),
+            "5 < 10 & 6 > 4"
+        );
         assert_eq!(clean_description("caf&eacute;"), "caf&eacute;");
     }
 

@@ -1,8 +1,8 @@
 pub mod anilist;
 pub mod tmdb;
 
-use std::collections::HashMap;
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::time::Duration;
 
 use crate::cache;
@@ -79,10 +79,13 @@ pub async fn send_with_retry(
 
         match build().send().await {
             Ok(response) if response.status().is_success() => {
-                return response.text().await.map_err(|error| ProviderError::Transport {
-                    provider,
-                    detail: error.to_string(),
-                });
+                return response
+                    .text()
+                    .await
+                    .map_err(|error| ProviderError::Transport {
+                        provider,
+                        detail: error.to_string(),
+                    });
             }
             Ok(response) => {
                 let status = response.status();
@@ -151,6 +154,8 @@ fn error_detail(body: &str) -> String {
 }
 
 /// The adapter registry: owns the HTTP client and hands every provider the same database.
+/// Cloning is cheap (both fields are handles) and lets the importer resolve rows concurrently.
+#[derive(Clone)]
 pub struct Providers {
     db: Db,
     http: reqwest::Client,
@@ -203,7 +208,11 @@ impl Providers {
         let want_movies = !matches!(kind, Some(TitleKind::Anime));
         let want_anime = !matches!(kind, Some(TitleKind::Movie | TitleKind::Tv));
 
-        let flavor = if tmdb_key.is_some() { "full" } else { "anime-only" };
+        let flavor = if tmdb_key.is_some() {
+            "full"
+        } else {
+            "anime-only"
+        };
         // The leading version invalidates merged results written by an older filter rule.
         let cache_key = format!(
             "v2|{}|{}|{}",
@@ -311,9 +320,7 @@ impl Providers {
 
         let fetched = match provider {
             "tmdb" => match settings::tmdb_key(&self.db) {
-                Some((key, _)) => {
-                    tmdb::detail(&self.http, &self.db, &key, kind, external_id).await
-                }
+                Some((key, _)) => tmdb::detail(&self.http, &self.db, &key, kind, external_id).await,
                 None => Err(ProviderError::NotConfigured {
                     provider: "TMDB",
                     detail: "no API key is stored, so this title cannot be refreshed".to_string(),
@@ -356,7 +363,8 @@ fn keep_only(titles: &mut Vec<Title>, kind: Option<TitleKind>) {
 }
 
 /// Merge provider results into one ranked list, with conservative cross-provider dedupe.
-pub fn merge(groups: Vec<(&'static str, Vec<Title>)>) -> Vec<Title> {    struct Ranked {
+pub fn merge(groups: Vec<(&'static str, Vec<Title>)>) -> Vec<Title> {
+    struct Ranked {
         score: f64,
         title: Title,
     }
@@ -366,7 +374,11 @@ pub fn merge(groups: Vec<(&'static str, Vec<Title>)>) -> Vec<Title> {    struct 
         // Popularity scales are not comparable between providers, so rank within each one first.
         let max = titles.iter().map(|t| t.popularity).fold(0.0_f64, f64::max);
         for title in titles {
-            let score = if max > 0.0 { title.popularity / max } else { 0.0 };
+            let score = if max > 0.0 {
+                title.popularity / max
+            } else {
+                0.0
+            };
             ranked.push(Ranked { score, title });
         }
     }
@@ -448,7 +460,9 @@ fn dedupe_key(title: &Title) -> String {
     )
 }
 
-fn normalize(text: &str) -> String {
+/// Lowercase, replace punctuation with spaces, collapse runs. Shared by dedupe and import
+/// matching so "Frieren: Beyond Journey's End" and "frieren beyond journeys end" agree.
+pub fn normalize(text: &str) -> String {
     text.to_lowercase()
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { ' ' })
@@ -497,7 +511,13 @@ mod tests {
             imdb: Some("tt1160419".into()),
             ..Default::default()
         };
-        let mut b = title("tmdb:movie:99", TitleKind::Movie, "Dune Part One", 2021, 90.0);
+        let mut b = title(
+            "tmdb:movie:99",
+            TitleKind::Movie,
+            "Dune Part One",
+            2021,
+            90.0,
+        );
         b.external_ids = ExternalIds {
             tmdb: Some("99".into()),
             imdb: Some("tt1160419".into()),
@@ -511,11 +531,20 @@ mod tests {
     #[test]
     fn both_providers_reach_the_top_of_the_list() {
         let movie = title("tmdb:movie:1", TitleKind::Movie, "Dune", 2021, 1000.0);
-        let anime = title("anilist:anime:2", TitleKind::Anime, "Nausicaa", 1984, 200000.0);
+        let anime = title(
+            "anilist:anime:2",
+            TitleKind::Anime,
+            "Nausicaa",
+            1984,
+            200000.0,
+        );
 
         let merged = merge(vec![("tmdb", vec![movie]), ("anilist", vec![anime])]);
         assert_eq!(merged.len(), 2);
-        assert_eq!(merged[0].title, "Dune", "tied scores fall back to the newer year");
+        assert_eq!(
+            merged[0].title, "Dune",
+            "tied scores fall back to the newer year"
+        );
     }
 
     #[test]

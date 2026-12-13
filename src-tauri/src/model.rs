@@ -179,6 +179,9 @@ mod tests {
             anilist: Some("1".into()),
             mal: Some("2".into()),
         };
-        assert_eq!(ids.pairs(), vec![("tmdb", "603"), ("anilist", "1"), ("mal", "2")]);
+        assert_eq!(
+            ids.pairs(),
+            vec![("tmdb", "603"), ("anilist", "1"), ("mal", "2")]
+        );
     }
 }

@@ -72,7 +72,14 @@ pub fn set_tmdb_key(db: &Db, value: Option<&str>) -> Result<(), AppError> {
 
 /// Never send the key back to the UI. A hint is enough to recognise which one is loaded.
 pub fn hint(key: &str) -> String {
-    let visible: String = key.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
+    let visible: String = key
+        .chars()
+        .rev()
+        .take(4)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
     format!("••••••{visible}")
 }
 
@@ -89,7 +96,9 @@ pub fn view(db: &Db) -> SettingsView {
     let found = tmdb_key(db);
     SettingsView {
         tmdb_configured: found.is_some(),
-        tmdb_source: found.as_ref().map(|(_, source)| source.as_str().to_string()),
+        tmdb_source: found
+            .as_ref()
+            .map(|(_, source)| source.as_str().to_string()),
         tmdb_hint: found.as_ref().map(|(key, _)| hint(key)),
         db_path: db.path().to_string_lossy().to_string(),
     }

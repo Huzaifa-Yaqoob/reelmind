@@ -1,11 +1,21 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type {
+  CommitResult,
   DbInfo,
+  ImportFormat,
+  ImportPreview,
   KindFilter,
+  LibraryEntry,
+  LibraryEntryInput,
+  LibraryFilter,
+  LibraryItem,
+  LibraryPage,
   ProviderStatus,
+  ResolveResult,
   SearchResponse,
   SettingsView,
+  TasteSnapshot,
   Title,
 } from "./types";
 
@@ -58,4 +68,60 @@ export function getDbInfo(): Promise<DbInfo> {
 
 export function openExternal(url: string): Promise<void> {
   return call<void>("open_external", { url });
+}
+
+export function getLibraryEntry(titleId: string): Promise<LibraryItem | null> {
+  return call<LibraryItem | null>("get_library_entry", { titleId });
+}
+
+export function saveLibraryEntry(entry: LibraryEntryInput): Promise<LibraryEntry> {
+  return call<LibraryEntry>("save_library_entry", { entry });
+}
+
+export function removeLibraryEntry(titleId: string): Promise<boolean> {
+  return call<boolean>("remove_library_entry", { titleId });
+}
+
+export function listLibrary(filter: LibraryFilter): Promise<LibraryPage> {
+  return call<LibraryPage>("list_library", { filter });
+}
+
+export function getTasteVocabulary(): Promise<TasteSnapshot> {
+  return call<TasteSnapshot>("get_taste_vocabulary");
+}
+
+export function previewImport(text: string, format: ImportFormat): Promise<ImportPreview> {
+  return call<ImportPreview>("preview_import", { text, format });
+}
+
+export function getImportBatch(batchId: string): Promise<ImportPreview> {
+  return call<ImportPreview>("get_import_batch", { batchId });
+}
+
+export function getLatestImportBatch(): Promise<ImportPreview | null> {
+  return call<ImportPreview | null>("latest_import_batch");
+}
+
+export function assignImportRow(
+  batchId: string,
+  rowKey: string,
+  titleId: string,
+): Promise<ImportPreview> {
+  return call<ImportPreview>("assign_import_row", { batchId, rowKey, titleId });
+}
+
+export function skipImportRow(
+  batchId: string,
+  rowKey: string,
+  skipped: boolean,
+): Promise<ImportPreview> {
+  return call<ImportPreview>("skip_import_row", { batchId, rowKey, skipped });
+}
+
+export function resolveImport(batchId: string, limit?: number): Promise<ResolveResult> {
+  return call<ResolveResult>("resolve_import", { batchId, limit: limit ?? null });
+}
+
+export function commitImport(batchId: string): Promise<CommitResult> {
+  return call<CommitResult>("commit_import", { batchId });
 }

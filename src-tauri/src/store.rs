@@ -167,9 +167,11 @@ pub fn updated_at(conn: &Connection, id: &str) -> Result<Option<i64>, AppError> 
 /// When the detail record was last fetched. `None` means only a search summary is stored.
 pub fn enriched_at(conn: &Connection, id: &str) -> Result<Option<i64>, AppError> {
     let stamp = conn
-        .query_row("SELECT enriched_at FROM titles WHERE id = ?1", [id], |row| {
-            row.get(0)
-        })
+        .query_row(
+            "SELECT enriched_at FROM titles WHERE id = ?1",
+            [id],
+            |row| row.get(0),
+        )
         .optional()?
         .flatten();
     Ok(stamp)
@@ -218,7 +220,9 @@ mod tests {
         let conn = db.connect().expect("connect");
         upsert_many(&conn, &[sample("tmdb:movie:42", TitleKind::Movie)]).expect("upsert");
 
-        let loaded = load(&conn, "tmdb:movie:42").expect("load").expect("present");
+        let loaded = load(&conn, "tmdb:movie:42")
+            .expect("load")
+            .expect("present");
         assert_eq!(loaded.title, "Sample");
         assert_eq!(loaded.kind, TitleKind::Movie);
         assert_eq!(loaded.genres, vec!["Drama".to_string()]);
@@ -238,9 +242,7 @@ mod tests {
         );
 
         mark_enriched(&conn, "tmdb:movie:42").expect("mark");
-        assert!(enriched_at(&conn, "tmdb:movie:42")
-            .expect("read")
-            .is_some());
+        assert!(enriched_at(&conn, "tmdb:movie:42").expect("read").is_some());
     }
 
     #[test]
@@ -256,7 +258,9 @@ mod tests {
         richer.external_ids.imdb = Some("tt1".to_string());
         upsert_many(&conn, &[richer]).expect("second");
 
-        let loaded = load(&conn, "tmdb:movie:42").expect("load").expect("present");
+        let loaded = load(&conn, "tmdb:movie:42")
+            .expect("load")
+            .expect("present");
         assert_eq!(loaded.synopsis.as_deref(), Some("A plot"));
         assert_eq!(loaded.runtime_minutes, Some(101));
         assert_eq!(

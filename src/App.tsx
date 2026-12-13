@@ -1,6 +1,8 @@
 import { HashRouter, NavLink, Route, Routes } from "react-router-dom";
 
 import { DetailScreen } from "./screens/DetailScreen";
+import { ImportScreen } from "./screens/ImportScreen";
+import { LibraryScreen } from "./screens/LibraryScreen";
 import { SearchScreen } from "./screens/SearchScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 
@@ -22,6 +24,9 @@ export function App() {
             <NavLink to="/" end className="topnav-link">
               Search
             </NavLink>
+            <NavLink to="/library" className="topnav-link">
+              Library
+            </NavLink>
             <NavLink to="/settings" className="topnav-link">
               <span className="topnav-gear" aria-hidden="true" />
               Settings
@@ -32,6 +37,8 @@ export function App() {
         <main className="main">
           <Routes>
             <Route path="/" element={<SearchScreen />} />
+            <Route path="/library" element={<LibraryScreen />} />
+            <Route path="/import" element={<ImportScreen />} />
             <Route path="/title/:id" element={<DetailScreen />} />
             <Route path="/settings" element={<SettingsScreen />} />
             <Route

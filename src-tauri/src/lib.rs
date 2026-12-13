@@ -2,6 +2,8 @@ pub mod cache;
 pub mod commands;
 pub mod db;
 pub mod error;
+pub mod import;
+pub mod library;
 pub mod model;
 pub mod providers;
 pub mod settings;
@@ -30,6 +32,18 @@ pub fn run() {
             commands::get_db_info,
             commands::ping,
             commands::open_external,
+            commands::get_library_entry,
+            commands::save_library_entry,
+            commands::remove_library_entry,
+            commands::list_library,
+            commands::get_taste_vocabulary,
+            commands::preview_import,
+            commands::get_import_batch,
+            commands::latest_import_batch,
+            commands::assign_import_row,
+            commands::skip_import_row,
+            commands::resolve_import,
+            commands::commit_import,
         ])
         .run(tauri::generate_context!())
         .expect("ReelMind failed to start");
