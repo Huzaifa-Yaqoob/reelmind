@@ -26,8 +26,8 @@ From a checkout, use `pnpm install && pnpm dev` instead; the first run builds th
 
 ## Requirements
 
-- Node 20+ and pnpm
-- Rust 1.77+ (stable) with `cargo`
+- Node 22.5+ (Node 24 recommended) and pnpm
+- Rust 1.88+ (stable) with `cargo`
 - Bun (builds the single-file MCP sidecar; the first `pnpm dev` and packaging need it)
 - Linux only: `webkit2gtk-4.1`, `libsoup-3.0`, `gtk+-3.0`, `librsvg2`
 - A free TMDB API key (v3 key or v4 read token) for films and series. AniList needs no key.
